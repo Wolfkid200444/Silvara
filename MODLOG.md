@@ -18,7 +18,7 @@ Use the command shown in the installed Shizuku app.
 | Mod | Archive check | In-game status |
 | --- | --- | --- |
 | [SP Interactive Map 0.8](https://gamebanana.com/mods/759392) | Android file 1952279, single PAK. Download and installed content verified. | Confirmed by player |
-| [Cinderella in Ashley’s Assistant outfit](https://gamebanana.com/mods/758581) | File 1940180, matching PAK, UCAS and UTOC. All three hashes verified on device with the map still enabled. | Experimental. Check the default combat outfit. |
+| [Cinderella in Ashley’s Assistant outfit](https://gamebanana.com/mods/758581) | File 1940180, matching PAK, UCAS and UTOC. All three hashes verified on device with the map still enabled. | Confirmed by player on Galaxy Z Fold6. Ashley wore the Assistant outfit when she entered combat with SP Interactive Map 0.8 enabled. |
 | [Hatless Rex](https://gamebanana.com/mods/763819) and [Blue Rex](https://gamebanana.com/mods/761882) | Local archive parsing, simulated installation and removal passed. | Untested |
 | [Cinematic Police Outfit 1.1](https://gamebanana.com/mods/761932) | Requires Aurora, includes additional global files. Rejected. | Unsupported |
 | [Snow SP 1.0](https://gamebanana.com/mods/763443) | Author explicitly excludes Android. | Unsupported |

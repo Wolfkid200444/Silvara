@@ -110,7 +110,13 @@ private fun ModCard(m: Manager, item: Installed, connect: () -> Unit) {
                     Text(mod.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(3.dp))
-                    Hint(if (item.experimental) "${item.character}  ·  Experimental" else "${mod.author}  ·  ${item.file.label}")
+                    Hint(when {
+                        item.conflict -> "Files changed outside Silvara"
+                        item.file.confirmedOnAndroid(mod.id) && item.character.isNotBlank() ->
+                            "${item.character}  ·  Confirmed on Android"
+                        item.experimental -> "${item.character}  ·  Experimental"
+                        else -> "${mod.author}  ·  ${item.file.label}"
+                    })
                 }
                 Switch(checked = item.enabled, enabled = !item.conflict && m.busy == null,
                     onCheckedChange = { if (m.ready) m.change(item) else connect() },

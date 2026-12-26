@@ -47,7 +47,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     var searchError by mutableStateOf("")
     var searching by mutableStateOf(false)
     var category by mutableStateOf(0)
-    var ashley by mutableStateOf<Mod?>(null)
+    var ashley by mutableStateOf<Profile?>(null)
     var characters by mutableStateOf(emptyMap<Int, String>())
     var more by mutableStateOf(false)
     private var pageNumber = 1
@@ -192,8 +192,8 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
                 if (filter == 0) results = withContext(Dispatchers.IO) { Network.search(term) }
                 else {
                     val categories = async(Dispatchers.IO) { Network.characters() }
-                    val pick = if (filter == CINDERELLA && ashley == null) async(Dispatchers.IO) {
-                        runCatching { Network.profile(ASHLEY_ID).mod }.getOrNull()
+                    val pick = if (filter == CINDERELLA && !append) async(Dispatchers.IO) {
+                        runCatching { Network.profile(ASHLEY_ID) }.getOrNull()
                     } else null
                     val (items, remaining) = withContext(Dispatchers.IO) { Network.category(filter, next) }
                     characters = categories.await()

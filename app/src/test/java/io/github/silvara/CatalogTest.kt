@@ -32,6 +32,25 @@ class CatalogTest {
         val result = parseProfile(MAP_ID, json)
         assertEquals("0.8", result.download?.version)
         assertEquals(1952279, result.download?.id)
+        assertTrue(result.download!!.confirmedOnAndroid(MAP_ID))
+    }
+
+    @Test fun combatReportOnlyAppliesToTheTestedSkinArchive() {
+        val archive = file(1940180, "costume")
+            .put("_sMd5Checksum", "e782e866a6a770787cb446cc5fa96ab8")
+        val json = mod(archive).put("_idRow", ASHLEY_ID)
+            .put("_aCategory", JSONObject().put("_idRow", CINDERELLA).put("_sName", "Cinderella"))
+        fun profile() = parseProfile(ASHLEY_ID, json, setOf(CINDERELLA))
+        val tested = profile()
+        assertFalse(tested.experimental)
+        assertTrue(tested.download!!.confirmedOnAndroid(ASHLEY_ID))
+        assertFalse(tested.download.confirmedOnAndroid(MAP_ID))
+        archive.put("_idRow", 1940181)
+        assertTrue(profile().experimental)
+        archive.put("_idRow", 1940180).put("_sMd5Checksum", "0".repeat(32))
+        assertTrue(profile().experimental)
+        archive.put("_sMd5Checksum", "e782e866a6a770787cb446cc5fa96ab8").put("_sAvResult", "pending")
+        assertNull(profile().download)
     }
 
     @Test fun excludesUnsupportedAndUnscannedFiles() {

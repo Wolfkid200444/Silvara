@@ -20,6 +20,13 @@ data class Mod(val id: Int, val title: String, val author: String, val image: St
 data class Download(val id: Int, val name: String, val version: String, val added: Long,
                     val size: Long, val md5: String) {
     val label get() = if (version.startsWith("#")) "File $id" else "v" + version.removePrefix("v")
+    // Compatibility reports in MODLOG.md apply to a specific archive, not every future upload.
+    fun confirmedOnAndroid(modId: Int) = when (modId) {
+        ASHLEY_ID -> id == 1940180 && md5 == "e782e866a6a770787cb446cc5fa96ab8"
+        MAP_ID -> id == 1952279 && md5 == "9a879fa33c0ba45cfc312539601c5410"
+        else -> false
+    }
+
     fun newerThan(old: Download) = id != old.id && (added > old.added || added == old.added && id > old.id)
 }
 
@@ -60,8 +67,8 @@ fun parseProfile(id: Int, json: JSONObject, skinIds: Set<Int> = emptySet()): Pro
             !desktopLabel.containsMatchIn(label) && name.substringAfterLast('.').lowercase() in setOf("pak", "zip")
     }
     val mobile = supported.filter { androidLabel.containsMatchIn(it.text("_sFile") + " " + it.text("_sDescription")) }
-    val experimental = character.isNotBlank() && mobile.isEmpty()
-    val candidates = if (experimental) supported.filterNot {
+    val unlabeledSkin = character.isNotBlank() && mobile.isEmpty()
+    val candidates = if (unlabeledSkin) supported.filterNot {
         Regex("aurora|silverium|3dmigoto|xxmi|ue4ss", RegexOption.IGNORE_CASE)
             .containsMatchIn(it.text("_sFile") + " " + it.text("_sDescription"))
     } else mobile
@@ -75,7 +82,7 @@ fun parseProfile(id: Int, json: JSONObject, skinIds: Set<Int> = emptySet()): Pro
             it.getLong("_tsDateAdded"), it.getLong("_nFilesize"), it.text("_sMd5Checksum").lowercase())
     }
     val reason = when {
-        experimental && candidates.isEmpty() -> "No standalone skin ZIP or PAK found. Desktop loaders are unsupported."
+        unlabeledSkin && candidates.isEmpty() -> "No standalone skin ZIP or PAK found. Desktop loaders are unsupported."
         candidates.isEmpty() -> "No Android ZIP or PAK is labeled by the author."
         candidates.size > 1 -> "Multiple file variants found. Check the author’s instructions."
         file == null -> "This file needs a clean scan, a checksum and a size under 256 MB."
@@ -88,6 +95,7 @@ fun parseProfile(id: Int, json: JSONObject, skinIds: Set<Int> = emptySet()): Pro
         .map { it.text("_sFile530").ifBlank { it.text("_sFile") } }
         .filter { it.matches(Regex("[a-zA-Z0-9_.-]+")) }
         .take(15).map { "https://images.gamebanana.com/img/ss/mods/$it" }
+    val experimental = unlabeledSkin && file?.confirmedOnAndroid(id) != true
     return Profile(mod, file, summary, reason, experimental, character, previews)
 }
 

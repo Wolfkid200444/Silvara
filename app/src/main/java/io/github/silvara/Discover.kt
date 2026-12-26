@@ -60,7 +60,7 @@ fun Discover(m: Manager) {
         var show by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()) {
-            Text("Experimental skins", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Character skins", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Box {
                 TextButton(onClick = { show = true }) {
                     Text(m.characters[m.category] ?: "Character")
@@ -75,8 +75,13 @@ fun Discover(m: Manager) {
         }
         Hint("These GameBanana skins may be made for PC. Try one at a time and disable it if the game won’t load.")
         if (m.category == CINDERELLA) {
-            val ashley = m.ashley ?: m.results?.find { it.id == ASHLEY_ID }
-            if (ashley != null) SearchRow(ashley, "Ashley · Default combat outfit") { m.open(ashley) }
+            val ashley = m.ashley?.mod ?: m.results?.find { it.id == ASHLEY_ID }
+            if (ashley != null) {
+                val tested = m.ashley?.download?.confirmedOnAndroid(ASHLEY_ID) == true
+                SearchRow(ashley, if (tested) "Combat outfit · Confirmed on Android" else "Ashley · Default combat outfit") {
+                    m.open(ashley)
+                }
+            }
         }
     } else if (m.query.isBlank()) {
         Featured(m)
@@ -184,6 +189,10 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                         Status(if (profile.experimental) Icons.Outlined.Science else Icons.Outlined.Android,
                             if (profile.experimental) "Experimental · ${profile.character}" else "Android · ${file.label}",
                             Formatter.formatFileSize(context, file.size), !profile.experimental)
+                        if (file.confirmedOnAndroid(mod.id)) {
+                            Hint(if (mod.id == ASHLEY_ID) "Confirmed on Galaxy Z Fold6. Ashley wears the Assistant outfit in combat."
+                                else "Confirmed in game on Galaxy Z Fold6.")
+                        }
                         Hint(file.name)
                     }
                     if (!current) Hint("Close the game first. Third-party mods can break after a game update. Only install mods you trust.")
