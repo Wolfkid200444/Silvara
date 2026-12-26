@@ -17,7 +17,7 @@ CI uses temporary debug certificates. APKs from different builds may not install
 
 ## Check Shizuku
 
-Tap the status button in the top right of Library, Discover or Updates. **Check now** refreshes the timestamp and checks the Shizuku service, Silvara’s permission and read/write access to the Silver Palace folder. **Shizuku ready** means all three checks passed. If the service is off, start it in Shizuku. If permission is missing, authorize Silvara. If only the folder check fails, open the Google Play edition of Silver Palace and finish downloading game data.
+Tap the status button in the top right of Library, Catalog or Updates. **Check now** refreshes the timestamp and checks the Shizuku service, Silvara’s permission and read/write access to the Silver Palace folder. **Shizuku ready** means all three checks passed. If the service is off, start it in Shizuku. If permission is missing, authorize Silvara. If only the folder check fails, open the Google Play edition of Silver Palace and finish downloading game data.
 
 ## Settings and game controls
 
@@ -25,9 +25,25 @@ Open the gear next to Shizuku to change the theme, use Android wallpaper colors 
 
 While Silvara is open and connected, the library checks whether Silver Palace is running. **Return to game** resumes it. **Stop game** asks before force-stopping the Google Play package. Save your progress first. Silvara never stops the game automatically.
 
-## Using mods
+## Find a mod in Catalog
 
-New downloads are saved switched off if the game is running, if automatic activation is off, or if another skin for the same character is enabled. Close Silver Palace before changing active files, then turn on the downloaded mod in Library without downloading it again. In **Discover**, search by name, GameBanana ID or link. Open the details, check the author and download, and install. In **Library**, use the switch to disable a mod and keep it locally, or open the menu to remove it. Launch the game to see changes.
+Search by title, creator, character, GameBanana mod ID or link. Try `Cinderella balticag` to narrow the results to one creator’s Cinderella skins. Use **Skins → All characters** to pick a character, or **Tested** for files confirmed in game on Android. Sort by newest, likes, recent changes or name.
+
+Tap a card to check the current download, swipe through the author’s previews and review compatibility before installing. **Unverified** means the catalog has no current confirmation. **Android file** means the author labeled a download for Android. **Experimental** skins need confirmation before installing. **Tested** applies only to the specific file that was verified in game.
+
+Silvara caches the last complete GameBanana index on the device. Search and filters work offline while that cache is available. The catalog excludes obsolete submissions, entries flagged with content ratings and listings without files. Some results are for desktop. Current file checks and downloads need a connection. Tap **Refresh** to try again after a connection failure.
+
+## Manage your library
+
+Use the switch on a mod to enable or disable it. Disabled mods stay in the private library. Tap a mod and expand **In library** to see its version, download size and filenames, even offline. Use the three-dot menu to remove a mod. The **+** button opens Catalog.
+
+- Tap the heart on a catalog card or choose **Add to favorites** in Library. Favorites are shared between both screens and saved on this device.
+- Filter by enabled, disabled, favorites or available updates. Swipe the filter row to see more options. Search also matches file names. Sort by name, character, enabled state or download size.
+- Switch between list and grid using the icon next to Sort. Each screen remembers its own layout. **View in library** clears library filters and highlights that mod.
+
+New downloads stay switched off if the game is running, if automatic activation is off, or if another skin for the same character is enabled. Close Silver Palace before changing active files, then turn on the downloaded mod in Library without downloading it again. Launch the game to see changes.
+
+## Compatibility and updates
 
 - [SP Interactive Map](https://gamebanana.com/mods/759392) by Ovolya is confirmed working with the Android 0.8 download on a Galaxy Z Fold6. The Windows download is excluded.
 - **Skins** lists GameBanana character categories. Unverified skins require a separate confirmation. Try one skin per character. [Cinderella in Ashley’s Assistant outfit](https://gamebanana.com/mods/758581) was confirmed on a Galaxy Z Fold6 with SP Interactive Map enabled. File 1940180 showed the Assistant outfit when Ashley entered combat. The confirmation applies to that download only. See [compatibility notes](MODLOG.md) for the current test status.
@@ -55,7 +71,7 @@ Use JDK 17 and Android SDK platform 35 with Build Tools 35.0.0. Set `ANDROID_HOM
 
 [version.properties](version.properties) is the source of truth. Increase `VERSION_NAME` using `major.minor.patch`. Android version codes use `major × 1,000,000 + minor × 1,000 + patch`, with minor and patch limited to 999. The minimum Android API is 28. Development builds use `io.github.silvara.debug`, separate from `io.github.silvara`.
 
-[GitHub Actions](.github/workflows/android.yml) tests and builds pushes to main, pull requests, version tags and manual runs. A tag must match the declared version, for example `v0.2.1`. The workflow uploads a development APK, an unsigned optimized APK and SHA-256 checksums as temporary artifacts. **It has read-only repository permissions and never publishes a release.**
+[GitHub Actions](.github/workflows/android.yml) tests and builds pushes to main, pull requests, version tags and manual runs. A tag must match the declared version, for example `v0.3.0`. The workflow uploads a development APK, an unsigned optimized APK and SHA-256 checksums as temporary artifacts. **It has read-only repository permissions and never publishes a release.**
 
 For future signed releases, the updater expects a stable GitHub release tagged `vX.Y.Z` with an asset named `Silvara-X.Y.Z.apk` and GitHub's SHA-256 digest. It verifies the digest, package, version code and signing certificate before opening Android's installer for approval. Development builds link to the release page instead.
 

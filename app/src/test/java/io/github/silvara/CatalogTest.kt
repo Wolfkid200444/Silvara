@@ -33,6 +33,9 @@ class CatalogTest {
         assertEquals("0.8", result.download?.version)
         assertEquals(1952279, result.download?.id)
         assertTrue(result.download!!.confirmedOnAndroid(MAP_ID))
+        assertEquals(Availability.Tested, result.availability)
+        assertEquals(Availability.Android, parseProfile(MAP_ID, mod(file(1952280, "Android"))).availability)
+        assertEquals(Availability.Unavailable, parseProfile(MAP_ID, mod(file(1952281, "Windows"))).availability)
     }
 
     @Test fun combatReportOnlyAppliesToTheTestedSkinArchive() {
@@ -47,6 +50,7 @@ class CatalogTest {
         assertFalse(tested.download.confirmedOnAndroid(MAP_ID))
         archive.put("_idRow", 1940181)
         assertTrue(profile().experimental)
+        assertEquals(Availability.Experimental, profile().availability)
         archive.put("_idRow", 1940180).put("_sMd5Checksum", "0".repeat(32))
         assertTrue(profile().experimental)
         archive.put("_sMd5Checksum", "e782e866a6a770787cb446cc5fa96ab8").put("_sAvResult", "pending")
@@ -71,7 +75,21 @@ class CatalogTest {
         assertThrows(IllegalArgumentException::class.java) { parseProfile(MAP_ID, other) }
         assertThrows(IllegalArgumentException::class.java) { parseProfile(2, mod()) }
         val results = JSONArray().put(other).put(mod()).put(mod()).put(mod().put("_bHasContentRatings", true))
-        assertEquals(listOf(MAP_ID), parseSearch(JSONObject().put("_aRecords", results)).map { it.id })
+        assertEquals(listOf(MAP_ID), parseListings(JSONObject().put("_aRecords", results)).map { it.mod.id })
+    }
+
+    @Test fun indexReadsCharacterCreatorAndCountsAndSkipsUnavailableListings() {
+        val skin = mod().put("_idRow", ASHLEY_ID).put("_sName", "Assistant")
+            .put("_aRootCategory", JSONObject().put("_sName", "Skins"))
+            .put("_aSubCategory", JSONObject().put("_sName", "Cinderella"))
+            .put("_aSubmitter", JSONObject().put("_sName", "balticag"))
+            .put("_tsDateAdded", 123).put("_tsDateModified", 456).put("_nLikeCount", 78)
+        val rows = JSONArray().put(mod().put("_bHasContentRatings", true))
+            .put(mod().put("_bHasFiles", false)).put(mod().put("_sModelName", "Tool"))
+            .put(mod().put("_bIsObsolete", true)).put(mod().put("_bIsPrivate", true))
+            .put(mod().put("_bIsWithheld", true)).put(JSONObject()).put(skin).put(skin)
+        assertEquals(Listing(Mod(ASHLEY_ID, "Assistant", "balticag", ""), "Skins", "Cinderella",
+            123, 456, 78), parseListings(JSONObject().put("_aRecords", rows)).single())
     }
 
     private fun release() = JSONObject().apply {

@@ -52,9 +52,15 @@ private fun JSONObject.mod(): Mod {
         if (image.matches(Regex("[a-zA-Z0-9_.-]+"))) "https://images.gamebanana.com/img/ss/mods/$image" else "")
 }
 
-fun parseSearch(json: JSONObject): List<Mod> = json.optJSONArray("_aRecords").objects()
+fun parseListings(json: JSONObject): List<Listing> = json.getJSONArray("_aRecords").objects()
     .filter { it.text("_sModelName") == "Mod" && !it.optBoolean("_bHasContentRatings") && it.optBoolean("_bHasFiles") }
-    .mapNotNull { runCatching { it.mod() }.getOrNull() }.distinctBy { it.id }
+    .mapNotNull { record ->
+        val mod = runCatching { record.mod() }.getOrNull() ?: return@mapNotNull null
+        val category = record.optJSONObject("_aRootCategory")?.text("_sName").orEmpty()
+        val character = if (category == "Skins") record.optJSONObject("_aSubCategory")?.text("_sName").orEmpty() else ""
+        Listing(mod, category.ifBlank { "Other" }, character, record.optLong("_tsDateAdded"),
+            record.optLong("_tsDateModified"), record.optInt("_nLikeCount"))
+    }.distinctBy { it.mod.id }
 
 private val androidLabel = Regex("(^|[^a-z])android([^a-z]|$)", RegexOption.IGNORE_CASE)
 private val desktopLabel = Regex("(^|[^a-z])(windows|win32|win64|pc|desktop|no android|not for android)([^a-z]|$)", RegexOption.IGNORE_CASE)

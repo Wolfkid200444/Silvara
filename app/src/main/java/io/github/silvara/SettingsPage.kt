@@ -23,7 +23,9 @@ data class AppOptions(
     val dynamic: Boolean = false,
     val autoCheck: Boolean = true,
     val autoEnable: Boolean = true,
-    val confirmToggle: Boolean = false
+    val confirmToggle: Boolean = false,
+    val libraryGrid: Boolean = false,
+    val catalogGrid: Boolean = true
 ) {
     fun save(prefs: SharedPreferences) = prefs.edit {
         putString("theme", theme.name)
@@ -31,6 +33,8 @@ data class AppOptions(
         putBoolean("autoCheck", autoCheck)
         putBoolean("autoEnable", autoEnable)
         putBoolean("confirmToggle", confirmToggle)
+        putBoolean("libraryGrid", libraryGrid)
+        putBoolean("catalogGrid", catalogGrid)
     }
 
     companion object {
@@ -42,7 +46,9 @@ data class AppOptions(
                 prefs.getBoolean("dynamic", defaults.dynamic),
                 prefs.getBoolean("autoCheck", defaults.autoCheck),
                 prefs.getBoolean("autoEnable", defaults.autoEnable),
-                prefs.getBoolean("confirmToggle", defaults.confirmToggle)
+                prefs.getBoolean("confirmToggle", defaults.confirmToggle),
+                prefs.getBoolean("libraryGrid", defaults.libraryGrid),
+                prefs.getBoolean("catalogGrid", defaults.catalogGrid)
             )
         }
     }

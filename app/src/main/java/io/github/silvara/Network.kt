@@ -2,16 +2,16 @@ package io.github.silvara
 
 import android.content.Context
 import android.content.pm.PackageManager
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import org.json.JSONObject
-import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONObject
 
 object Network {
     private val client = OkHttpClient.Builder()
@@ -64,25 +64,15 @@ object Network {
         return parseProfile(id, data, categories)
     }
 
-    fun category(id: Int, page: Int): Pair<List<Mod>, Boolean> {
+    fun catalogPage(page: Int): Pair<List<Listing>, Boolean> {
         val url = "$GB/apiv11/Mod/Index".toHttpUrl().newBuilder()
             .addQueryParameter("_nPage", page.toString())
-            .addQueryParameter("_nPerpage", "20")
-            .addQueryParameter("_aFilters[Generic_Category]", id.toString()).build()
+            .addQueryParameter("_nPerpage", "50")
+            .addQueryParameter("_aFilters[Generic_Game]", GAME_ID.toString())
+            .addQueryParameter("_sSort", "Generic_Newest").build()
         val data = json(url.toString())!!
-        return parseSearch(data) to (data.optJSONObject("_aMetadata")?.optBoolean("_bIsComplete", true) == false)
-    }
-
-    fun search(query: String): List<Mod> {
-        val id = Regex("(?i)(?:https?://(?:www[.])?gamebanana[.]com/mods/)?([0-9]{1,9})/?")
-            .matchEntire(query)?.groupValues?.get(1)?.toInt()
-        if (id != null) return listOf(profile(id).mod)
-        val url = "$GB/apiv11/Util/Search/Results".toHttpUrl().newBuilder()
-            .addQueryParameter("_sSearchString", query.ifBlank { "android" })
-            .addQueryParameter("_idGameRow", GAME_ID.toString())
-            .addQueryParameter("_sModelName", "Mod")
-            .addQueryParameter("_nPage", "1").build()
-        return parseSearch(json(url.toString())!!)
+        val meta = data.getJSONObject("_aMetadata")
+        return parseListings(data) to meta.getBoolean("_bIsComplete")
     }
 
     private fun download(url: String, file: File, bytes: Long, progress: ((Long) -> Unit)? = null) {

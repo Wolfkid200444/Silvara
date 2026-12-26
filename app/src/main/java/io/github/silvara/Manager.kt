@@ -8,6 +8,7 @@ import android.os.IBinder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
@@ -17,7 +18,7 @@ import rikka.shizuku.Shizuku
 import java.io.File
 import java.io.IOException
 
-enum class Page { Library, Discover, Updates }
+enum class Page { Library, Catalog, Updates }
 
 class Manager(private val app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("silvara", 0)
@@ -39,7 +40,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         private set
     var probing by mutableStateOf(false)
         private set
-    private var searchTask: Job? = null
+    private val catalogCache = CatalogCache(File(app.cacheDir, "catalog.json"))
     private var detailTask: Job? = null
     private val args = Shizuku.UserServiceArgs(ComponentName(app, PakService::class.java))
         .daemon(false).processNameSuffix("paks").version(BuildConfig.VERSION_CODE)
@@ -61,15 +62,23 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     var mods by mutableStateOf(emptyList<Installed>())
         private set
     var featured by mutableStateOf<Profile?>(null)
-    var results by mutableStateOf<List<Mod>?>(null)
-    var searchError by mutableStateOf("")
-    var searching by mutableStateOf(false)
-    var category by mutableStateOf(0)
-    var ashley by mutableStateOf<Profile?>(null)
-    var characters by mutableStateOf(emptyMap<Int, String>())
-    var more by mutableStateOf(false)
-    private var pageNumber = 1
-    var query by mutableStateOf("")
+    var listings by mutableStateOf(emptyList<Listing>())
+        private set
+    var catalogQuery by mutableStateOf(CatalogQuery())
+    var libraryQuery by mutableStateOf(LibraryQuery())
+    var favorites by mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty()
+        .mapNotNull { it.toIntOrNull() }.toSet())
+        private set
+    var availability by mutableStateOf(emptyMap<Int, Availability>())
+        private set
+    var loadingCatalog by mutableStateOf(false)
+        private set
+    var catalogError by mutableStateOf("")
+        private set
+    var reportError by mutableStateOf(false)
+        private set
+    private var catalogTime = 0L
+
     var selected by mutableStateOf<Mod?>(null)
     var detail by mutableStateOf<Profile?>(null)
     var detailError by mutableStateOf("")
@@ -121,7 +130,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun welcomeDone() {
-        prefs.edit().putBoolean("welcome", true).apply()
+        prefs.edit { putBoolean("welcome", true) }
         onboarding = false
     }
 
@@ -229,48 +238,78 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     fun loadFeatured() {
         viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) { Network.profile(MAP_ID) } }
-                .onSuccess { featured = it }
+                .onSuccess { featured = it; rememberCompatibility(it) }
         }
     }
 
-    fun browse(id: Int) {
-        category = id
-        query = ""
-        search()
+    fun favorite(id: Int) {
+        favorites = if (id in favorites) favorites - id else favorites + id
+        prefs.edit { putStringSet("favorites", favorites.map(Int::toString).toSet()) }
     }
 
-    fun search(append: Boolean = false) {
-        searchTask?.cancel()
-        val term = query.trim()
-        if (term.isNotEmpty()) category = 0
-        val filter = category
-        val next = if (append) pageNumber + 1 else 1
-        searchTask = viewModelScope.launch {
-            searching = true
-            searchError = ""
-            if (!append) results = null
-            more = false
-            try {
-                if (filter == 0) results = withContext(Dispatchers.IO) { Network.search(term) }
-                else {
-                    val categories = async(Dispatchers.IO) { Network.characters() }
-                    val pick = if (filter == CINDERELLA && !append) async(Dispatchers.IO) {
-                        runCatching { Network.profile(ASHLEY_ID) }.getOrNull()
-                    } else null
-                    val (items, remaining) = withContext(Dispatchers.IO) { Network.category(filter, next) }
-                    characters = categories.await()
-                    if (pick != null) ashley = pick.await()
-                    results = (results.orEmpty() + items).distinctBy { it.id }
-                    more = remaining
-                    pageNumber = next
+    private fun rememberCompatibility(profile: Profile) {
+        availability = availability + (profile.mod.id to profile.availability)
+    }
+
+    fun loadCatalog(force: Boolean = false) {
+        if (loadingCatalog || !force && System.currentTimeMillis() - catalogTime in 0L..599_999L) return
+        loadingCatalog = true
+        catalogError = ""
+        reportError = false
+        viewModelScope.launch {
+            if (listings.isEmpty()) listings = withContext(Dispatchers.IO) { catalogCache.read() }
+            val hadCache = listings.isNotEmpty()
+            // A listing doesn't identify the current archive. Recheck known reports against the
+            // live file metadata, and leave other entries unverified until their details are opened.
+            availability = emptyMap()
+            val reports = listOf(ASHLEY_ID, MAP_ID).map { id ->
+                launch {
+                    try {
+                        rememberCompatibility(withContext(Dispatchers.IO) { Network.profile(id) })
+                    } catch (e: Exception) {
+                        ensureActive()
+                        reportError = true
+                    }
                 }
+            }
+            try {
+                val fresh = fetchCatalog(
+                    fetch = { page -> withContext(Dispatchers.IO) { Network.catalogPage(page) } },
+                    preview = { if (!hadCache) listings = it }
+                )
+                listings = fresh
+                catalogTime = System.currentTimeMillis()
+                withContext(Dispatchers.IO) { runCatching { catalogCache.write(fresh) } }
             } catch (e: Exception) {
                 ensureActive()
-                searchError = explain(e)
+                catalogError = when {
+                    hadCache -> "Couldn’t refresh. Showing the saved catalog."
+                    listings.isNotEmpty() -> "Only part of the catalog loaded."
+                    else -> explain(e)
+                }
             } finally {
-                if (isActive) searching = false
+                reports.joinAll()
+                loadingCatalog = false
             }
         }
+    }
+
+    var focusMod by mutableStateOf<Int?>(null)
+
+    fun showInLibrary(id: Int) {
+        libraryQuery = LibraryQuery(sort = libraryQuery.sort)
+        focusMod = id
+        page = Page.Library
+    }
+
+    fun showGameControls() {
+        focusMod = 0
+        page = Page.Library
+    }
+
+    fun openId(id: Int) {
+        val known = listings.firstOrNull { it.mod.id == id }?.mod
+        open(known ?: Mod(id, "GameBanana #$id", "GameBanana", ""))
     }
 
     fun open(mod: Mod) {
@@ -280,7 +319,11 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         detail = null
         detailTask = viewModelScope.launch {
             try {
-                detail = withContext(Dispatchers.IO) { Network.profile(mod.id) }
+                val loaded = withContext(Dispatchers.IO) { Network.profile(mod.id) }
+                if (selected?.id != mod.id) return@launch
+                detail = loaded
+                selected = loaded.mod
+                rememberCompatibility(loaded)
             } catch (e: Exception) {
                 ensureActive()
                 detailError = explain(e)
@@ -304,6 +347,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
             for ((item, result) in checks.awaitAll()) {
                 if (mods.none { it.file == item.file }) continue
                 val profile = result.getOrNull()
+                if (profile != null) rememberCompatibility(profile)
                 if (profile != null && item.mod.id == MAP_ID) featured = profile
                 if (profile?.download == null) issues.add(item.mod.title)
                 else if (profile.download.newerThan(item.file)) newer[item.mod.id] = profile
@@ -360,7 +404,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
                     library.read(remote)
                 }
                 updates = updates - profile.mod.id
-                page = Page.Library
+                showInLibrary(profile.mod.id)
                 val saved = mods.first { it.mod.id == profile.mod.id }
                 gameRunning = withContext(Dispatchers.IO) { remote.isRunning() }
                 message = when {

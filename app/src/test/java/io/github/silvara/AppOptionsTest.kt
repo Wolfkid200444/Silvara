@@ -26,7 +26,7 @@ class AppOptionsTest {
         } as SharedPreferences
         assertEquals(AppOptions(), AppOptions.read(prefs))
         val changed = AppOptions(ThemeMode.Dark, dynamic = true, autoCheck = false,
-            autoEnable = false, confirmToggle = true)
+            autoEnable = false, confirmToggle = true, libraryGrid = true, catalogGrid = false)
         changed.save(prefs)
         assertEquals(changed, AppOptions.read(prefs))
         store["theme"] = "unknown"

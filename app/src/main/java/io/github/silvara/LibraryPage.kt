@@ -1,26 +1,30 @@
 package io.github.silvara
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 
 @Composable
 fun Cover(mod: Mod, modifier: Modifier) {
@@ -28,12 +32,12 @@ fun Cover(mod: Mod, modifier: Modifier) {
         Icon(if (mod.id == MAP_ID) Icons.Outlined.Map else Icons.Outlined.Extension,
             null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
         if (mod.image.isNotBlank()) AsyncImage(model = mod.image, contentDescription = null,
-            contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize())
     }
 }
 
 @Composable
-fun LibraryPage(m: Manager, connect: () -> Unit) {
+private fun GamePanel(m: Manager, connect: () -> Unit) {
     val context = LocalContext.current
     val active = m.mods.count { it.enabled }
     val count = m.mods.size
@@ -74,103 +78,6 @@ fun LibraryPage(m: Manager, connect: () -> Unit) {
             }
         },
         dismissButton = { TextButton(onClick = { stopPrompt = false }) { Text("Cancel") } })
-    if (running) Hint("New downloads stay switched off until you close the game and enable them.")
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween) {
-        Heading("My mods")
-        TextButton(onClick = { m.page = Page.Discover }) {
-            Icon(Icons.Outlined.Add, null, Modifier.size(19.dp))
-            Spacer(Modifier.width(5.dp))
-            Text("Add mods")
-        }
-    }
-    if (count == 0) {
-        Hint("Start with a mod that has an Android download.")
-        Featured(m)
-    } else {
-        m.mods.forEach { item -> key(item.mod.id) { ModCard(m, item, connect) } }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-            Icon(Icons.Outlined.Info, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Hint(if (m.ready) "Close Silver Palace before changing mods. Disabled mods stay in your library."
-                else "Showing saved status. Reconnect to check installed files.")
-        }
-    }
-}
-
-@Composable
-private fun ModCard(m: Manager, item: Installed, connect: () -> Unit) {
-    var togglePrompt by remember(item.enabled) { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
-    val mod = item.mod
-    val update = m.updates[mod.id]
-    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column {
-            Box(Modifier.clickable { m.open(mod) }) {
-                Cover(mod, Modifier.fillMaxWidth().heightIn(max = 235.dp).aspectRatio(2.3f))
-                Surface(Modifier.padding(12.dp), shape = RoundedCornerShape(20.dp), color = Color(0xE5122226)) {
-                    Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val color = if (item.enabled) Color(0xFF8FEDD9) else Color(0xFFD9E4E4)
-                        Box(Modifier.size(7.dp).background(color, RoundedCornerShape(10.dp)))
-                        Spacer(Modifier.width(6.dp))
-                        Text(when { item.conflict -> "Conflict"; item.enabled -> "Enabled"; else -> "Disabled" },
-                            color = color, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                FilledIconButton(onClick = { menu = true }, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xD9122226), contentColor = Color.White)) {
-                    Icon(Icons.Outlined.MoreVert, "Manage ${mod.title}")
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Mod details") }, onClick = { menu = false; m.open(mod) })
-                        DropdownMenuItem(text = { Text("Remove mod") }, enabled = !item.conflict && m.busy == null,
-                            onClick = { menu = false; if (m.ready) confirm = true else connect() })
-                    }
-                }
-            }
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { m.open(mod) }) {
-                    Text(mod.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(3.dp))
-                    Hint(when {
-                        item.conflict -> "Files changed outside Silvara"
-                        item.file.confirmedOnAndroid(mod.id) && item.character.isNotBlank() ->
-                            "${item.character}  ·  Confirmed on Android"
-                        item.experimental -> "${item.character}  ·  Experimental"
-                        else -> "${mod.author}  ·  ${item.file.label}"
-                    })
-                }
-                Switch(checked = item.enabled, enabled = !item.conflict && m.busy == null,
-                    onCheckedChange = {
-                        when {
-                            !m.ready -> connect()
-                            m.gameRunning -> { m.problem = CLOSE_GAME; m.checkNow() }
-                            m.options.confirmToggle -> togglePrompt = true
-                            else -> m.change(item)
-                        }
-                    },
-                    modifier = Modifier.semantics { contentDescription = "Enable ${mod.title}" })
-            }
-            if (item.conflict) Text("A different PAK uses ${item.name}. Move it before making changes.",
-                Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-            if (update != null) TextButton(onClick = { m.open(mod) }, modifier = Modifier.padding(start = 8.dp)) {
-                Text("Update available · ${update.download?.label}")
-            }
-        }
-    }
-    if (togglePrompt) {
-        val action = if (item.enabled) "Disable" else "Enable"
-        AlertDialog(onDismissRequest = { togglePrompt = false },
-            title = { Text("$action ${mod.title}?") },
-            text = { Text("This changes the game files. The mod will stay in your library.") },
-            confirmButton = { TextButton(onClick = { togglePrompt = false; m.change(item) }) { Text(action) } },
-            dismissButton = { TextButton(onClick = { togglePrompt = false }) { Text("Cancel") } })
-    }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Remove ${mod.title}?") },
-        text = { Text("This removes its files from Silver Palace and your library. You can download it again from GameBanana.") },
-        confirmButton = { TextButton(onClick = { confirm = false; m.change(item, true) }) { Text("Remove") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
 @Composable
@@ -198,6 +105,236 @@ fun Featured(m: Manager) {
                     Text("View mod")
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun LibraryPage(m: Manager, connect: () -> Unit, keyboardOpen: Boolean, compact: Boolean) {
+    val grid = m.options.libraryGrid
+    val query = m.libraryQuery
+    val state = rememberLazyGridState()
+    val focus = LocalFocusManager.current
+    val results = remember(m.mods, query, m.favorites, m.updates) {
+        query.select(m.mods, m.favorites, m.updates.keys)
+    }
+    var highlighted by remember { mutableStateOf<Int?>(null) }
+    val target = m.focusMod
+    LaunchedEffect(target) {
+        if (target == null) return@LaunchedEffect
+        focus.clearFocus()
+        val index = results.indexOfFirst { it.mod.id == target }
+        if (index < 0) state.scrollToItem(0)
+        else {
+            // The controls occupy one full row. Keep them visible if the mod already fits.
+            val layout = state.layoutInfo
+            if (layout.visibleItemsInfo.none {
+                it.key == target && it.offset.y >= 0 && it.offset.y + it.size.height <= layout.viewportEndOffset
+            }) state.scrollToItem(index + 1)
+            highlighted = target
+        }
+        m.focusMod = null
+    }
+    LaunchedEffect(highlighted) {
+        if (highlighted != null) {
+            delay(2000)
+            highlighted = null
+        }
+    }
+    BrowseGrid(grid, state) {
+        fullRow("library-controls") {
+            Column {
+                if (!keyboardOpen) {
+                    GamePanel(m, connect)
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (m.mods.isNotEmpty()) LibraryControls(m, compact)
+            }
+        }
+        if (m.mods.isEmpty()) {
+            fullRow("get-started") {
+                EmptyResults(Icons.Outlined.Widgets, "Your library is empty",
+                    "Find a mod in the catalog. Downloaded mods stay here even when switched off.",
+                    "Browse catalog") { m.page = Page.Catalog }
+            }
+            fullRow("featured") { Featured(m) }
+        } else if (results.isEmpty()) {
+            fullRow("empty") {
+                when {
+                    query.filter == LibraryFilter.Updates && m.updates.isEmpty() -> {
+                        EmptyResults(Icons.Outlined.SystemUpdateAlt, "No updates listed",
+                            "Check your installed mods for new downloads.", "Go to updates") { m.page = Page.Updates }
+                    }
+                    else -> EmptyResults(Icons.Outlined.SearchOff, "No matching mods",
+                        "Try another search or show the whole library.", "Clear filters") {
+                        focus.clearFocus()
+                        m.libraryQuery = LibraryQuery(sort = query.sort)
+                    }
+                }
+            }
+        } else {
+            items(results, key = { it.mod.id }) { item ->
+                LibraryCard(m, item, grid, compact, highlighted == item.mod.id, connect)
+            }
+            fullRow("library-note") {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(Icons.Outlined.Info, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Hint(when {
+                        !m.ready -> "Showing saved status. Reconnect to check installed files."
+                        m.gameRunning -> "New downloads stay off while Silver Palace is running."
+                        else -> "Switch a mod off to keep it in your library without loading it in game."
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryControls(m: Manager, compact: Boolean) {
+    val grid = m.options.libraryGrid
+    val query = m.libraryQuery
+    var searching by rememberSaveable { mutableStateOf(query.text.isNotEmpty()) }
+    var startTyping by remember { mutableStateOf(false) }
+    val request = remember { FocusRequester() }
+    BrowseBar(if (compact) "Mods" else "My mods", LibrarySort.entries, query.sort, { it.label },
+        { m.libraryQuery = query.copy(sort = it) }, grid, { m.configure(m.options.copy(libraryGrid = !grid)) }) {
+        IconButton(onClick = { m.page = Page.Catalog }) { Icon(Icons.Outlined.Add, "Add mods") }
+        IconButton(onClick = {
+            if (searching) m.libraryQuery = query.copy(text = "") else startTyping = true
+            searching = !searching
+        }) {
+            if (searching) Icon(Icons.Outlined.Close, "Close search")
+            else Icon(Icons.Outlined.Search, "Search library")
+        }
+    }
+    if (searching) {
+        QueryField(query.text, "Search your mods", Modifier.focusRequester(request)) {
+            m.libraryQuery = query.copy(text = it)
+        }
+        LaunchedEffect(startTyping) {
+            if (startTyping) {
+                request.requestFocus()
+                startTyping = false
+            }
+        }
+    }
+    FilterStrip(LibraryFilter.entries, query.filter, {
+        when (it) {
+            LibraryFilter.All -> "All ${m.mods.size}"
+            LibraryFilter.Updates -> "Updates ${m.updates.size}"
+            else -> it.label
+        }
+    }) { m.libraryQuery = query.copy(filter = it) }
+}
+
+@Composable
+private fun LibraryCard(m: Manager, item: Installed, grid: Boolean, compact: Boolean,
+                        highlighted: Boolean, connect: () -> Unit) {
+    val mod = item.mod
+    var togglePrompt by remember(item) { mutableStateOf(false) }
+    var confirm by remember(item) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(
+        if (highlighted) colors.primaryContainer else colors.surfaceContainer, label = "Selected mod")
+    val focus = LocalFocusManager.current
+    fun open() { focus.clearFocus(); m.open(mod) }
+    val toggle: @Composable () -> Unit = {
+        Switch(checked = item.enabled, enabled = !item.conflict && m.busy == null,
+            onCheckedChange = {
+                when {
+                    !m.ready -> connect()
+                    m.gameRunning -> { m.problem = CLOSE_GAME; m.checkNow() }
+                    m.options.confirmToggle -> togglePrompt = true
+                    else -> m.change(item)
+                }
+            },
+            modifier = Modifier.semantics { contentDescription = "Enable ${mod.title}" })
+    }
+    val menu: @Composable () -> Unit = {
+        LibraryMenu(m, item, ::open) { if (m.ready) confirm = true else connect() }
+    }
+    Surface(onClick = ::open, shape = RoundedCornerShape(20.dp), color = background) {
+        Column {
+            if (grid) {
+                Box {
+                    Cover(mod, Modifier.fillMaxWidth().aspectRatio(1.48f))
+                    Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) { FavoriteButton(m, mod, overlay = true) }
+                }
+                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    LibraryInfo(m, item, grid)
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 4.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    toggle()
+                    menu()
+                }
+            } else Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Cover(mod, Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)))
+                Column(Modifier.weight(1f).padding(start = 11.dp, end = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LibraryInfo(m, item, grid)
+                }
+                if (compact) Column(Modifier.padding(end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    toggle()
+                    menu()
+                } else {
+                    toggle()
+                    menu()
+                }
+            }
+            if (item.conflict) Text("Check ${item.name} and its companion files. The game folder differs from your saved copy.",
+                Modifier.padding(12.dp), color = colors.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (togglePrompt) {
+        val action = if (item.enabled) "Disable" else "Enable"
+        AlertDialog(onDismissRequest = { togglePrompt = false },
+            title = { Text("$action ${mod.title}?") },
+            text = { Text("This changes the game files. The mod will stay in your library.") },
+            confirmButton = { TextButton(onClick = { togglePrompt = false; m.change(item) }) { Text(action) } },
+            dismissButton = { TextButton(onClick = { togglePrompt = false }) { Text("Cancel") } })
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Remove ${mod.title}?") },
+        text = { Text("This removes its files from Silver Palace and your library. You can download it again from GameBanana.") },
+        confirmButton = { TextButton(onClick = { confirm = false; m.change(item, true) }) { Text("Remove") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+}
+
+@Composable
+private fun LibraryInfo(m: Manager, item: Installed, grid: Boolean) {
+    val mod = item.mod
+    val colors = MaterialTheme.colorScheme
+    val group = item.character.ifBlank { mod.author }
+    val size = android.text.format.Formatter.formatShortFileSize(LocalContext.current, item.file.size)
+    ModTitle(mod.title, grid)
+    Caption("$group  ·  $size", if (!grid && mod.id in m.favorites) Icons.Outlined.Favorite else null)
+    when {
+        item.conflict -> Caption("File conflict", Icons.Outlined.Warning, colors.error)
+        mod.id in m.updates -> Caption("Update available", Icons.Outlined.SystemUpdateAlt, colors.primary)
+        item.file.confirmedOnAndroid(mod.id) -> Caption("Tested", Icons.Outlined.Verified, colors.primary)
+        item.experimental -> Caption("Experimental", Icons.Outlined.Science, colors.tertiary)
+        else -> Caption(item.file.label, Icons.Outlined.Android)
+    }
+}
+
+@Composable
+private fun LibraryMenu(m: Manager, item: Installed, open: () -> Unit, remove: () -> Unit) {
+    val mod = item.mod
+    val favorite = mod.id in m.favorites
+    var show by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { show = true }) { Icon(Icons.Outlined.MoreVert, "Manage ${mod.title}") }
+        DropdownMenu(expanded = show, onDismissRequest = { show = false }) {
+            DropdownMenuItem(text = { Text("Mod details") }, leadingIcon = { Icon(Icons.Outlined.Info, null) },
+                onClick = { show = false; open() })
+            DropdownMenuItem(text = { Text(if (favorite) "Remove from favorites" else "Add to favorites") },
+                leadingIcon = { Icon(if (favorite) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder, null) },
+                onClick = { show = false; m.favorite(mod.id) })
+            DropdownMenuItem(text = { Text("Remove mod") }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                enabled = !item.conflict && m.busy == null, onClick = { show = false; remove() })
         }
     }
 }

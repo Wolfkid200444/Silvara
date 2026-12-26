@@ -2,17 +2,14 @@ package io.github.silvara
 
 import android.text.Html
 import android.text.format.Formatter
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -22,95 +19,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-
-@Composable
-fun Discover(m: Manager) {
-    val focus = LocalFocusManager.current
-    fun search() { focus.clearFocus(); m.search() }
-    LaunchedEffect(Unit) {
-        if (m.results == null && !m.searching) m.search()
-    }
-    Heading("Discover")
-    OutlinedTextField(value = m.query, onValueChange = { m.query = it.take(180) }, singleLine = true,
-        placeholder = { Text("Mod name, ID or link") }, modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        leadingIcon = { IconButton(onClick = ::search) { Icon(Icons.Outlined.Search, "Search GameBanana") } },
-        trailingIcon = {
-            if (m.query.isNotEmpty()) IconButton(onClick = { m.query = ""; search() }) {
-                Icon(Icons.Outlined.Close, "Clear search")
-            }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { search() }))
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        for ((id, label) in listOf(0 to "Android", SKINS to "Skins", CINDERELLA to "Cinderella")) {
-            FilterChip(selected = m.category == id && m.query.isEmpty(), onClick = {
-                focus.clearFocus()
-                m.browse(id)
-            }, label = { Text(label) })
-        }
-    }
-    if (m.category != 0) {
-        var show by remember { mutableStateOf(false) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()) {
-            Text("Character skins", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Box {
-                TextButton(onClick = { show = true }) {
-                    Text(m.characters[m.category] ?: "Character")
-                    Icon(Icons.Outlined.ArrowDropDown, null)
-                }
-                DropdownMenu(expanded = show, onDismissRequest = { show = false }) {
-                    m.characters.forEach { (id, label) ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = { show = false; m.browse(id) })
-                    }
-                }
-            }
-        }
-        Hint("These GameBanana skins may be made for PC. Try one at a time and disable it if the game won’t load.")
-        if (m.category == CINDERELLA) {
-            val ashley = m.ashley?.mod ?: m.results?.find { it.id == ASHLEY_ID }
-            if (ashley != null) {
-                val tested = m.ashley?.download?.confirmedOnAndroid(ASHLEY_ID) == true
-                SearchRow(ashley, if (tested) "Combat outfit · Confirmed on Android" else "Ashley · Default combat outfit") {
-                    m.open(ashley)
-                }
-            }
-        }
-    } else if (m.query.isBlank()) {
-        Featured(m)
-    } else Hint("Search all Silver Palace mods on GameBanana. Open a result to check its files.")
-    if (m.searching) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (m.searchError.isNotEmpty()) {
-        Hint(m.searchError)
-        OutlinedButton(onClick = ::search) { Text("Retry search") }
-    }
-    m.results?.let { list ->
-        val results = list.filter { (it.id != MAP_ID || m.query.isNotBlank()) &&
-            (it.id != ASHLEY_ID || m.category != CINDERELLA) }
-        if (results.isNotEmpty()) {
-            Text(when {
-                m.category != 0 -> "More skins"
-                m.query.isBlank() -> "Also mentions Android"
-                else -> "Search results"
-            },
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            results.forEach { mod ->
-                SearchRow(mod, m.mods.find { it.mod.id == mod.id }?.let { "Installed · ${it.file.label}" }
-                    ?: mod.author) { m.open(mod) }
-            }
-        } else if (m.query.isNotBlank()) Hint("No matches. Try a GameBanana mod ID or link.")
-        if (m.more) OutlinedButton(onClick = { m.search(append = true) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Load more skins")
-        }
-    }
-}
+import coil.compose.SubcomposeAsyncImage
 
 @Composable
 fun SearchRow(mod: Mod, info: String, click: () -> Unit) {
@@ -148,13 +62,14 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            val images = profile?.previews.orEmpty().ifEmpty { listOf(mod.image) }
+            val images = profile?.previews.orEmpty().ifEmpty { listOfNotNull(mod.image.takeIf { it.isNotBlank() }) }
             val pager = rememberPagerState { images.size }
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            if (images.isNotEmpty()) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer)) {
                 HorizontalPager(pager, Modifier.fillMaxWidth().height(245.dp)) { index ->
-                    AsyncImage(model = images[index], contentDescription = "${mod.title}, preview ${index+1}",
-                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    SubcomposeAsyncImage(model = images[index], contentDescription = "${mod.title}, preview ${index+1}",
+                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                        error = { Box(contentAlignment = Alignment.Center) { Hint("Preview unavailable") } })
                 }
                 if (images.size > 1) Surface(Modifier.align(Alignment.BottomEnd).padding(9.dp),
                     shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
@@ -162,10 +77,14 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                         style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Column {
-                Heading(mod.title)
-                Hint("By ${mod.author}  ·  GameBanana")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Heading(mod.title)
+                    Hint("By ${mod.author}  ·  GameBanana")
+                }
+                if (profile != null || item != null || m.listings.any { it.mod.id == mod.id }) FavoriteButton(m, mod)
             }
+            if (item != null) InstalledFiles(item)
             if (profile == null) {
                 if (m.detailError.isBlank()) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else {
@@ -177,8 +96,18 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                 val summary = remember(profile) {
                     Html.fromHtml(profile.summary, Html.FROM_HTML_MODE_COMPACT).toString().trim()
                 }
-                if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 7, overflow = TextOverflow.Ellipsis)
+                if (summary.isNotEmpty()) {
+                    var expanded by remember(profile) { mutableStateOf(false) }
+                    var long by remember(profile) { mutableStateOf(false) }
+                    Column {
+                        Text(summary, style = MaterialTheme.typography.bodyMedium,
+                            maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (!expanded) long = it.hasVisualOverflow })
+                        if (long) TextButton(onClick = { expanded = !expanded }) {
+                            Text(if (expanded) "Show less" else "Read more")
+                        }
+                    }
+                }
                 if (file == null) {
                     Panel {
                         Status(Icons.Outlined.Info, "No eligible download", profile.reason, false)
@@ -204,7 +133,7 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                     if (m.busy != null) Hint("Another operation is in progress. Wait for it to finish.")
                     Button(onClick = {
                         when {
-                            current -> { dismiss(); m.page = Page.Library }
+                            current -> { dismiss(); m.showInLibrary(mod.id) }
                             !m.ready -> { dismiss(); connect() }
                             profile.experimental -> confirm = true
                             else -> m.install(profile)
@@ -223,6 +152,12 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                     }
                 }
             }
+            if (item != null && profile?.download == null && m.page != Page.Library) {
+                FilledTonalButton(onClick = { dismiss(); m.showInLibrary(mod.id) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("View in library")
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { context.browse(mod.url) }) {
                     Text("GameBanana")
@@ -230,6 +165,46 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(16.dp))
                 }
                 TextButton(onClick = dismiss) { Text("Close") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstalledFiles(item: Installed) {
+    val context = LocalContext.current
+    var expanded by remember(item) { mutableStateOf(false) }
+    val state = when {
+        item.conflict -> "File conflict"
+        item.enabled -> "Enabled"
+        else -> "Disabled"
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.FolderOpen, null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text("In library  ·  $state", style = MaterialTheme.typography.titleSmall)
+                    Caption("${item.file.label}  ·  ${if (item.hashes.size == 1) "1 file" else "${item.hashes.size} files"}")
+                }
+                if (expanded) Icon(Icons.Outlined.ExpandLess, "Hide installed files")
+                else Icon(Icons.Outlined.ExpandMore, "Show installed files")
+            }
+            if (expanded) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider()
+                Hint("Download  ·  ${Formatter.formatFileSize(context, item.file.size)}")
+                SelectionContainer {
+                    Text(item.file.name, style = MaterialTheme.typography.bodyMedium)
+                }
+                Hint(if (item.enabled) "Game files" else "Library files")
+                SelectionContainer {
+                    Text(item.hashes.keys.sorted().joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
+                }
+                if (item.file.confirmedOnAndroid(item.mod.id)) {
+                    Caption("Tested on Android", Icons.Outlined.Verified, MaterialTheme.colorScheme.primary)
+                } else if (item.experimental) Caption("Experimental", Icons.Outlined.Science, MaterialTheme.colorScheme.tertiary)
             }
         }
     }
