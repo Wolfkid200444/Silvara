@@ -1,0 +1,66 @@
+app/src/main/java/io/github/silvara/Manager.kt
+  s_ec49e554fbcbc9::t_39622375610be0 36-41,85-96,99,103,106,133-149,152,154-174,176,178-182,184,187,189-192,196-197
+  s_ec49e554fbcbc9::t_1e068aa7298bac 48-52,183,185,188,325,328,341,347-357,364-370
+  s_ec49e554fbcbc9::t_b553d42c530e91 24-31,119,198-221
+  s_ec49e554fbcbc9::t_3eed7e662e2381 307,359
+app/src/main/java/io/github/silvara/SettingsPage.kt
+  s_ec49e554fbcbc9::t_b553d42c530e91 1-112
+app/src/main/java/io/github/silvara/MainActivity.kt
+  s_ec49e554fbcbc9::t_b553d42c530e91 36-41,49-56,62,109,111,117-122,143-158,169,180-181,183-186,191,200,208-212,214,220,231-243
+  s_ec49e554fbcbc9::t_39622375610be0 141,171-175,178
+  s_ec49e554fbcbc9::t_25722a0e7d3849 179
+app/src/main/java/io/github/silvara/Network.kt
+  s_ec49e554fbcbc9::t_1e068aa7298bac 88,92,99,102
+app/src/main/java/io/github/silvara/Library.kt
+  s_ec49e554fbcbc9::t_1e068aa7298bac 49-50,52,59,161-163,165-166,191-194
+  s_ec49e554fbcbc9::t_b553d42c530e91 152,164
+app/src/main/java/io/github/silvara/Pak.kt
+  s_ec49e554fbcbc9::t_1e068aa7298bac 21,30
+app/src/main/aidl/io/github/silvara/IPaks.aidl
+  s_ec49e554fbcbc9::t_b553d42c530e91 11
+  s_ec49e554fbcbc9::t_1e068aa7298bac 10
+app/src/main/java/io/github/silvara/Access.kt
+  s_ec49e554fbcbc9::t_39622375610be0 1-33
+app/src/main/java/io/github/silvara/PakService.kt
+  s_ec49e554fbcbc9::t_b553d42c530e91 46-60,62-64
+  s_ec49e554fbcbc9::t_1e068aa7298bac 38-45,66-67
+  s_ec49e554fbcbc9::t_8abb96ce06b65f 65
+version.properties
+  s_ec49e554fbcbc9::t_b553d42c530e91 1
+MODLOG.md
+  s_ec49e554fbcbc9::t_85c4f991a81fcd 22-23,37-38
+README.md
+  s_ec49e554fbcbc9::t_903469f04d7c76 18-27,30,46
+app/src/main/java/io/github/silvara/Catalog.kt
+  s_ec49e554fbcbc9::t_00f880d9ad139d 22-26
+app/src/main/java/io/github/silvara/Discover.kt
+  s_ec49e554fbcbc9::t_33696fabe65393 141,198-204,219
+app/src/main/java/io/github/silvara/LibraryPage.kt
+  s_ec49e554fbcbc9::t_d7b5140f8f85ed 40-42,47-65,68-77,102,145-152,162-169,178
+app/src/main/java/io/github/silvara/Setup.kt
+  s_ec49e554fbcbc9::t_d0574cb4fde65f 96-108,110-112,114-123,126,131-139,169-170,177,182
+app/src/main/java/io/github/silvara/Updates.kt
+  s_ec49e554fbcbc9::t_73eeb24d41c83f 44,62,68-69
+app/src/test/java/io/github/silvara/AccessTest.kt
+  s_ec49e554fbcbc9::t_a4d1c1f2b54530 1-28
+app/src/test/java/io/github/silvara/AppOptionsTest.kt
+  s_ec49e554fbcbc9::t_4f013a247977cb 1-35
+app/src/test/java/io/github/silvara/LibraryTest.kt
+  s_ec49e554fbcbc9::t_775bc1f708a41d 27,135-136,185-188,192-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6e5fa0cf72b750a3be5f48bf6c0a7d9eb46719db",
+  "prompts": {},
+  "sessions": {
+    "s_ec49e554fbcbc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b2ff-d60f-7743-8145-919367a14629",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Wolfkid200444 <32025746+Wolfkid200444@users.noreply.github.com>"
+    }
+  }
+}
