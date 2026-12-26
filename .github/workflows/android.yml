@@ -80,13 +80,19 @@ jobs:
           sha256sum --check SHA256SUMS
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "APK=Silvara-$version.apk" >> "$GITHUB_ENV"
+      - name: Select Android Build Tools 35.0.0
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          fi
       - name: Sign and verify the optimized APK
         env:
           KEYSTORE_BASE64: ${{ secrets.SILVARA_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.SILVARA_STORE_PASSWORD }}
         run: |
           set -euo pipefail
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
           IFS=. read -r major minor patch <<< "$VERSION"
           code=$((major * 1000000 + minor * 1000 + patch))
           unsigned="Silvara-$VERSION-unsigned.apk"
@@ -97,7 +103,8 @@ jobs:
           "$tools/apksigner" sign --ks "$key" --ks-key-alias silvara --ks-pass env:STORE_PASSWORD \
             --out "$APK" "$unsigned"
           cert=675592ecc90928da7dc450a61cb3b04acc8979127f01b829ed49f3cd8bc13fa1
-          "$tools/apksigner" verify --print-certs "$APK" | grep -Fx "Signer #1 certificate SHA-256 digest: $cert"
+          "$tools/apksigner" verify --print-certs-pem "$APK" | openssl x509 -outform DER > signer.der
+          echo "$cert  signer.der" | sha256sum --check
           sha256sum "$APK" > SHA256SUMS
       - name: Publish signed APK and checksum
         env:
