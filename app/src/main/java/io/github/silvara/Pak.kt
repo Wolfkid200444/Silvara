@@ -18,7 +18,7 @@ fun validateName(name: String): String {
     return name
 }
 
-fun InputStream.transferBounded(output: OutputStream, limit: Long): Long {
+fun InputStream.transferBounded(output: OutputStream, limit: Long, progress: ((Long) -> Unit)? = null): Long {
     val block = ByteArray(65536)
     var count = 0L
     while (true) {
@@ -27,6 +27,7 @@ fun InputStream.transferBounded(output: OutputStream, limit: Long): Long {
         count += n
         require(count <= limit) { "Download or extracted file exceeds the size limit." }
         output.write(block, 0, n)
+        progress?.invoke(count)
     }
 }
 

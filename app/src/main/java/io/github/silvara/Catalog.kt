@@ -19,7 +19,11 @@ data class Mod(val id: Int, val title: String, val author: String, val image: St
 
 data class Download(val id: Int, val name: String, val version: String, val added: Long,
                     val size: Long, val md5: String) {
-    val label get() = if (version.startsWith("#")) "File $id" else "v" + version.removePrefix("v")
+    val label get() = when {
+        version.startsWith("#") -> "File $id"
+        version.firstOrNull()?.isDigit() == true -> "v$version"
+        else -> version
+    }
     // Compatibility reports in MODLOG.md apply to a specific archive, not every future upload.
     fun confirmedOnAndroid(modId: Int) = when (modId) {
         ASHLEY_ID -> id == 1940180 && md5 == "e782e866a6a770787cb446cc5fa96ab8"

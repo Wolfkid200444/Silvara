@@ -85,21 +85,21 @@ object Network {
         return parseSearch(json(url.toString())!!)
     }
 
-    private fun download(url: String, file: File, bytes: Long) {
+    private fun download(url: String, file: File, bytes: Long, progress: ((Long) -> Unit)? = null) {
         get(url).use { response ->
             check(response.isSuccessful) { "Download failed (HTTP ${response.code})." }
             file.outputStream().use {
-                check(response.body!!.byteStream().transferBounded(it, bytes) == bytes) {
+                check(response.body!!.byteStream().transferBounded(it, bytes, progress) == bytes) {
                     "Incomplete download. Please try again."
                 }
             }
         }
     }
 
-    fun fetchPak(file: Download, cache: File, out: File): String {
+    fun fetchPak(file: Download, cache: File, out: File, progress: (Long) -> Unit): String {
         val archive = File.createTempFile("mod", ".part", cache)
         try {
-            download("$GB/dl/${file.id}", archive, file.size)
+            download("$GB/dl/${file.id}", archive, file.size, progress)
             check(archive.digest("MD5") == file.md5) { "GameBanana checksum mismatch." }
             return unpack(archive, file.name, out)
         } finally {

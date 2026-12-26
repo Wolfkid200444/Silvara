@@ -46,13 +46,17 @@ fun String.checked(): String {
     return this
 }
 
+const val CLOSE_GAME = "Silver Palace is still running. Close it completely before changing active mods."
+
 interface GameFiles {
+    fun isRunning(): Boolean
     fun hash(name: String): String
     fun put(name: String, expected: String, sha: String, source: File)
     fun remove(name: String, expected: String)
 }
 
 class RemoteFiles(private val service: IPaks) : GameFiles {
+    override fun isRunning() = service.isRunning()
     override fun hash(name: String) = service.hash(name).checked()
     override fun put(name: String, expected: String, sha: String, source: File) {
         ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY).use {
@@ -145,7 +149,7 @@ class Library(private val root: File) {
         check(other == null) { "Disable ${other?.mod?.title} before enabling another ${item.character} skin." }
     }
 
-    fun install(game: GameFiles, profile: Profile, name: String, pak: File) {
+    fun install(game: GameFiles, profile: Profile, name: String, pak: File, autoEnable: Boolean = true) {
         val file = requireNotNull(profile.download)
         val all = read(game)
         val old = all.find { it.mod.id == profile.mod.id }
@@ -154,7 +158,12 @@ class Library(private val root: File) {
             validateName(name.substringBeforeLast('.') + ".$it") to pak.part(it).digest()
         }
         check(extras.isEmpty() || extras.size == 2)
-        val item = Installed(profile.mod, file, validateName(name), pak.digest(), old?.enabled ?: true,
+        // Downloads may finish after the user has returned to the game. Keep the files private
+        // until they explicitly enable the mod when the game is closed.
+        val inUse = profile.character.isNotBlank() && all.any { it.enabled && it.character == profile.character }
+        val enable = old?.enabled ?: (autoEnable && !inUse && !game.isRunning())
+        if (old?.enabled == true) check(!game.isRunning()) { CLOSE_GAME }
+        val item = Installed(profile.mod, file, validateName(name), pak.digest(), enable,
             companions = extras, experimental = profile.experimental, character = profile.character)
         checkCharacter(all, item)
         check(old?.conflict != true && (old == null || old.hashes.keys == item.hashes.keys)) {
@@ -179,7 +188,10 @@ class Library(private val root: File) {
         }
         val next = item.copy(enabled = !remove && !item.enabled)
         checkCharacter(all, next)
-        if (item.enabled != next.enabled) apply(game, item, next)
+        if (item.enabled != next.enabled) {
+            check(!game.isRunning()) { CLOSE_GAME }
+            apply(game, item, next)
+        }
         if (remove) {
             check(File(item.dir(), "current").delete()) { "Cannot remove the library entry." }
             item.hashes.values.forEach { item.payload(it).delete() }

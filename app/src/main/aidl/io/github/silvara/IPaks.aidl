@@ -7,4 +7,6 @@ interface IPaks {
     String hash(String name) = 2;
     String put(String name, String expected, String digest, in ParcelFileDescriptor source) = 3;
     String remove(String name, String expected) = 4;
+    boolean isRunning() = 5;
+    String stopGame() = 6;
 }

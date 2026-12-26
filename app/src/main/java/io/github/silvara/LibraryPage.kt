@@ -37,22 +37,44 @@ fun LibraryPage(m: Manager, connect: () -> Unit) {
     val context = LocalContext.current
     val active = m.mods.count { it.enabled }
     val count = m.mods.size
-    Palace("Silver Palace", when {
+    val running = m.ready && m.gameRunning
+    var stopPrompt by remember { mutableStateOf(false) }
+    val loadout = when {
         !m.ready -> "Folder access needed"
         count == 0 -> "No mods installed"
         count == 1 -> if (active == 1) "1 mod enabled" else "1 mod disabled"
         else -> "$active of $count mods enabled"
-    }) {
-        Button(onClick = {
-            if (!m.ready) connect()
-            else context.launchApp(GAME, "https://play.google.com/store/apps/details?id=$GAME")
-        }, enabled = m.busy == null,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Icon(if (m.ready) Icons.Outlined.PlayArrow else Icons.Outlined.Link, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(if (m.ready) "Launch game" else "Connect")
+    }
+    Palace("Silver Palace", if (running) "Game running · $active enabled" else loadout) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (!m.ready) connect()
+                else context.launchApp(GAME, "https://play.google.com/store/apps/details?id=$GAME")
+            }, enabled = m.busy == null, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+                Icon(if (m.ready) Icons.Outlined.PlayArrow else Icons.Outlined.Link, null, Modifier.size(19.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(when { !m.ready -> "Connect"; running -> "Return to game"; else -> "Launch game" })
+            }
+            if (running) OutlinedButton(onClick = { stopPrompt = true }, enabled = m.busy == null,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Stop game")
+            }
         }
     }
+    if (stopPrompt) AlertDialog(onDismissRequest = { stopPrompt = false },
+        title = { Text("Stop Silver Palace?") },
+        text = { Text("The game will close immediately. Unsaved progress may be lost. Your mod selections will stay the same.") },
+        confirmButton = {
+            TextButton(enabled = running && m.busy == null, onClick = { stopPrompt = false; m.stopGame() }) {
+                Text("Stop game", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { stopPrompt = false }) { Text("Cancel") } })
+    if (running) Hint("New downloads stay switched off until you close the game and enable them.")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween) {
         Heading("My mods")
@@ -77,6 +99,7 @@ fun LibraryPage(m: Manager, connect: () -> Unit) {
 
 @Composable
 private fun ModCard(m: Manager, item: Installed, connect: () -> Unit) {
+    var togglePrompt by remember(item.enabled) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val mod = item.mod
@@ -119,7 +142,14 @@ private fun ModCard(m: Manager, item: Installed, connect: () -> Unit) {
                     })
                 }
                 Switch(checked = item.enabled, enabled = !item.conflict && m.busy == null,
-                    onCheckedChange = { if (m.ready) m.change(item) else connect() },
+                    onCheckedChange = {
+                        when {
+                            !m.ready -> connect()
+                            m.gameRunning -> { m.problem = CLOSE_GAME; m.checkNow() }
+                            m.options.confirmToggle -> togglePrompt = true
+                            else -> m.change(item)
+                        }
+                    },
                     modifier = Modifier.semantics { contentDescription = "Enable ${mod.title}" })
             }
             if (item.conflict) Text("A different PAK uses ${item.name}. Move it before making changes.",
@@ -129,6 +159,14 @@ private fun ModCard(m: Manager, item: Installed, connect: () -> Unit) {
             }
         }
     }
+    if (togglePrompt) {
+        val action = if (item.enabled) "Disable" else "Enable"
+        AlertDialog(onDismissRequest = { togglePrompt = false },
+            title = { Text("$action ${mod.title}?") },
+            text = { Text("This changes the game files. The mod will stay in your library.") },
+            confirmButton = { TextButton(onClick = { togglePrompt = false; m.change(item) }) { Text(action) } },
+            dismissButton = { TextButton(onClick = { togglePrompt = false }) { Text("Cancel") } })
+    }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Remove ${mod.title}?") },
         text = { Text("This removes its files from Silver Palace and your library. You can download it again from GameBanana.") },
         confirmButton = { TextButton(onClick = { confirm = false; m.change(item, true) }) { Text("Remove") } },
@@ -137,6 +175,7 @@ private fun ModCard(m: Manager, item: Installed, connect: () -> Unit) {
 
 @Composable
 fun Featured(m: Manager) {
+    LaunchedEffect(Unit) { if (m.featured == null) m.loadFeatured() }
     val featured = m.featured
     val mod = featured?.mod ?: Mod(MAP_ID, "SP Interactive Map", "Ovolya", "")
     Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer,

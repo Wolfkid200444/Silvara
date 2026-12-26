@@ -138,7 +138,7 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
     var confirm by remember(mod.id) { mutableStateOf(false) }
     if (confirm && profile != null) AlertDialog(
         onDismissRequest = { confirm = false }, title = { Text("Try ${mod.title}?") },
-        text = { Text("Android compatibility is unknown. Close Silver Palace first. If the game crashes, return to Silvara and switch this skin off before relaunching. Mods can affect your account or violate game rules.") },
+        text = { Text("Android compatibility is unknown. Close Silver Palace before enabling this mod. If the game crashes, return to Silvara and switch this skin off before relaunching. Mods can affect your account or violate game rules.") },
         confirmButton = { TextButton(onClick = { confirm = false; m.install(profile) }) { Text("Try skin") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
     )
@@ -195,7 +195,13 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                         }
                         Hint(file.name)
                     }
-                    if (!current) Hint("Close the game first. Third-party mods can break after a game update. Only install mods you trust.")
+                    val saveOnly = item == null && (m.gameRunning || !m.options.autoEnable ||
+                        profile.character.isNotBlank() && m.mods.any { it.character == profile.character && it.enabled })
+                    if (!current) Hint(when {
+                        saveOnly -> "This download will stay off in your library until you enable it. Only download mods you trust."
+                        else -> "Close the game first. Third-party mods can break after a game update. Only install mods you trust."
+                    })
+                    if (m.busy != null) Hint("Another operation is in progress. Wait for it to finish.")
                     Button(onClick = {
                         when {
                             current -> { dismiss(); m.page = Page.Library }
@@ -210,6 +216,7 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                             current -> "View in library"
                             !m.ready -> "Connect to install"
                             item != null -> "Update to ${file.label}"
+                            saveOnly -> "Download to library"
                             profile.experimental -> "Try experimental skin"
                             else -> "Install mod"
                         })

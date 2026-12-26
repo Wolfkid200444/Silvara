@@ -93,37 +93,51 @@ fun Status(icon: ImageVector, title: String, info: String, good: Boolean) {
 fun Setup(m: Manager, dismiss: () -> Unit) {
     val context = LocalContext.current
     var usb by rememberSaveable { mutableStateOf(Build.VERSION.SDK_INT < 30) }
-    val granted = m.access in listOf(Access.Ready, Access.Connecting, Access.Failed)
-    Palace(if (m.onboarding) "Welcome" else "Connection", "Silver Palace for Android")
-    Heading(if (m.ready) "You’re all set" else "Connect your game")
-    Hint(if (m.ready) "Silvara can manage mods on this device. You can unplug the USB cable."
-        else "Android protects game folders. Silvara uses Shizuku to add and remove PAK files without root.")
+    if (m.onboarding) {
+        Palace("Welcome", "Silver Palace for Android")
+        Hint("Silvara uses Shizuku to manage files in the protected game folder without root.")
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Heading("Shizuku status")
+        Hint(when {
+            m.probing -> "Checking this device…"
+            m.checkedAt > 0 -> "Last checked " + java.text.DateFormat.getTimeInstance(
+                java.text.DateFormat.MEDIUM).format(java.util.Date(m.checkedAt))
+            else -> "Check the connection before installing mods."
+        })
+    }
     Panel {
-        Status(Icons.Outlined.SportsEsports, "Silver Palace",
-            if (m.gameFound) "Google Play edition" else "Install the Google Play edition", m.gameFound)
+        Status(Icons.Outlined.PowerSettingsNew, "Shizuku service", m.access.serviceInfo, m.access.running)
         HorizontalDivider()
-        Status(Icons.Outlined.Shield, "Shizuku", when (m.access) {
-            Access.Missing -> "Install to continue"
-            Access.Stopped -> "Start the service"
-            Access.Permission -> "Waiting for your approval"
-            Access.Connecting -> "Checking game folder…"
-            Access.Ready -> "Folder access verified"
-            Access.Failed -> "Check game folder access"
-        }, m.ready)
-        if (m.accessError.isNotBlank()) Hint(m.accessError)
+        Status(Icons.Outlined.Shield, "Silvara permission", m.access.permissionInfo, m.access.granted)
+        HorizontalDivider()
+        Status(Icons.Outlined.FolderOpen, "Silver Palace folder", m.access.folderInfo(m.gameFound), m.ready)
+        if (m.accessError.isNotBlank()) Text(m.accessError, color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium)
+        if (m.probing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        FilledTonalButton(onClick = m::checkNow, enabled = !m.probing && m.busy == null,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Outlined.Refresh, null, Modifier.size(19.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (m.probing) "Checking…" else "Check now")
+        }
         if (!m.gameFound) OutlinedButton(onClick = { context.browse(PLAY + GAME) }) { Text("Get Silver Palace") }
         when (m.access) {
-            Access.Connecting -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            Access.Connecting -> Unit
             Access.Missing -> Button(onClick = { context.browse("https://shizuku.rikka.app/download/") }) { Text("Get Shizuku") }
             Access.Permission -> Button(onClick = m::grant, modifier = Modifier.fillMaxWidth()) {
                 Text("Allow Shizuku access")
             }
-            Access.Ready -> Button(onClick = dismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                Text(if (m.onboarding) "Open library" else "Done")
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(19.dp))
+            Access.Ready -> if (m.onboarding) {
+                Button(onClick = dismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                    Text("Open library")
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(19.dp))
+                }
             }
-            else -> Button(onClick = { context.launchApp(SHIZUKU, GUIDE) }) { Text("Open Shizuku") }
+            else -> if (m.gameFound || !m.access.granted) {
+                Button(onClick = { context.launchApp(SHIZUKU, GUIDE) }) { Text("Open Shizuku") }
+            }
         }
     }
     if (m.access == Access.Stopped || m.access == Access.Missing) {
@@ -152,21 +166,20 @@ fun Setup(m: Manager, dismiss: () -> Unit) {
             TextButton(onClick = { context.browse(GUIDE) }) { Text("Official setup guide") }
         }
     }
-    if (granted && m.ready) {
+    if (m.ready) {
+        Hint("Silvara can manage mods. You can unplug the USB cable.")
         Panel {
             Text("Game folder", fontWeight = FontWeight.SemiBold)
             SelectionContainer { Text(PAK_PATH, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp) }
         }
     }
     if (!m.ready) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = m::refresh) { Text("Check again") }
-            TextButton(onClick = dismiss) { Text("Browse for now") }
-        }
+        if (m.onboarding) TextButton(onClick = dismiss) { Text("Browse for now") }
         if (m.access == Access.Permission) TextButton(onClick = { context.launchApp(SHIZUKU, GUIDE) }) {
             Text("Manage authorized apps")
         }
     }
+    if (m.ready) TextButton(onClick = { context.launchApp(SHIZUKU, GUIDE) }) { Text("Open Shizuku") }
     Hint("After a restart, start Shizuku again. You can browse mods without connecting.")
     TextButton(onClick = { context.browse(GITHUB) }) {
         Text("Silvara ${BuildConfig.VERSION_NAME}  ·  GitHub")

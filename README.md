@@ -15,9 +15,19 @@ Browse GameBanana, install mods, switch individual mods on or off and check for 
 
 CI uses temporary debug certificates. APKs from different builds may not install over one another. **Disable or remove your mods before uninstalling Silvara or clearing its data.** Android deletes the private library, while active files in the game folder can remain. A public signed release is not available yet.
 
+## Check Shizuku
+
+Tap the status button in the top right of Library, Discover or Updates. **Check now** refreshes the timestamp and checks the Shizuku service, Silvara’s permission and read/write access to the Silver Palace folder. **Shizuku ready** means all three checks passed. If the service is off, start it in Shizuku. If permission is missing, authorize Silvara. If only the folder check fails, open the Google Play edition of Silver Palace and finish downloading game data.
+
+## Settings and game controls
+
+Open the gear next to Shizuku to change the theme, use Android wallpaper colors on Android 12+, turn automatic update checks on or off, choose whether new mods activate automatically, or require confirmation before switching mods. Changes are saved immediately. Experimental skin installs and removals still require confirmation.
+
+While Silvara is open and connected, the library checks whether Silver Palace is running. **Return to game** resumes it. **Stop game** asks before force-stopping the Google Play package. Save your progress first. Silvara never stops the game automatically.
+
 ## Using mods
 
-Close Silver Palace before changing files. In **Discover**, search by name, GameBanana ID or link. Open the details, check the author and download, and install. In **Library**, use the switch to disable a mod and keep it locally, or open the menu to remove it. Launch the game to see changes.
+New downloads are saved switched off if the game is running, if automatic activation is off, or if another skin for the same character is enabled. Close Silver Palace before changing active files, then turn on the downloaded mod in Library without downloading it again. In **Discover**, search by name, GameBanana ID or link. Open the details, check the author and download, and install. In **Library**, use the switch to disable a mod and keep it locally, or open the menu to remove it. Launch the game to see changes.
 
 - [SP Interactive Map](https://gamebanana.com/mods/759392) by Ovolya is confirmed working with the Android 0.8 download on a Galaxy Z Fold6. The Windows download is excluded.
 - **Skins** lists GameBanana character categories. Unverified skins require a separate confirmation. Try one skin per character. [Cinderella in Ashley’s Assistant outfit](https://gamebanana.com/mods/758581) was confirmed on a Galaxy Z Fold6 with SP Interactive Map enabled. File 1940180 showed the Assistant outfit when Ashley entered combat. The confirmation applies to that download only. See [compatibility notes](MODLOG.md) for the current test status.
@@ -33,7 +43,7 @@ If the game fails to start, close it fully, reconnect Shizuku and disable the la
 Android/data/com.elementagames.silverpalace.google/files/UnrealGame/SilverPalace/SilverPalace/Saved/Paks/
 ```
 
-Silvara uses a Shizuku user service scoped to these mod files. It does not modify the APK or game saves. Network requests go to GameBanana for listings, previews and downloads, and GitHub for Silvara updates. No analytics service is included.
+Silvara uses a Shizuku user service to manage these mod files, check the game process and stop Silver Palace on request. It does not modify the APK or game saves. Network requests go to GameBanana for listings, previews and downloads, and GitHub for Silvara updates. No analytics service is included.
 
 ## Building and versioning
 

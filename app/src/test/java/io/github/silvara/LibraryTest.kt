@@ -24,6 +24,7 @@ class LibraryTest {
         var active = ""
         var interrupted = false
         var running = false
+        override fun isRunning() = running
         override fun hash(name: String) = active
         override fun put(name: String, expected: String, sha: String, source: File) {
             check(active == expected && sha == source.digest() && !running)
@@ -131,6 +132,8 @@ class LibraryTest {
     }
 
     private class Multi : GameFiles {
+        var running = false
+        override fun isRunning() = running
         val files = mutableMapOf<String, String>()
         var fail: String? = null
         override fun hash(name: String) = files[name].orEmpty()
@@ -179,8 +182,52 @@ class LibraryTest {
         val first = profile.copy(character = "Cinderella", experimental = true)
         library.install(target, first, name, triple())
         val second = first.copy(mod = profile.mod.copy(id = 10))
-        assertThrows(IllegalStateException::class.java) { library.install(target, second, "other.pak", triple()) }
+        library.install(target, second, "other.pak", triple())
+        val saved = library.read(target).single { it.mod.id == 10 }
+        assertFalse(saved.enabled)
+        assertThrows(IllegalStateException::class.java) { library.change(target, saved, false) }
         assertEquals(3, target.files.size)
+    }
+
+    @Test fun downloadsRemainPrivateWhileRunningAndEnableLaterWithoutRedownload() {
+        val target = Multi()
+        target.running = true
+        library.install(target, profile, name, triple())
+        val saved = library.read(target).single()
+        assertFalse(saved.enabled)
+        assertTrue(target.files.isEmpty())
+        val error = assertThrows(IllegalStateException::class.java) { library.change(target, saved, false) }
+        assertEquals(CLOSE_GAME, error.message)
+        target.running = false
+        library.change(target, saved, false)
+        assertEquals(saved.hashes, target.files)
+    }
+
+    @Test fun automaticEnableCanBeTurnedOff() {
+        library.install(game, profile, name, payload(), autoEnable = false)
+        assertFalse(current().enabled)
+        assertTrue(game.active.isEmpty())
+        library.change(game, current(), false)
+        assertTrue(current().enabled)
+    }
+
+    @Test fun externalBackgroundGameSmokeTest() {
+        val dir = System.getenv("SILVARA_SKIN_DIR")
+        org.junit.Assume.assumeTrue(dir != null)
+        for (id in listOf(1955420, 1943919)) {
+            val target = Multi()
+            target.running = true
+            val main = temp.newFile()
+            val filename = unpack(File(dir, "$id.zip"), "mod.zip", main)
+            library.install(target, profile, filename, main)
+            val saved = library.read(target).single()
+            assertFalse(saved.enabled)
+            assertTrue(target.files.isEmpty())
+            target.running = false
+            library.change(target, saved, false)
+            assertEquals(saved.hashes, target.files)
+            library.change(target, library.read(target).single(), true)
+        }
     }
 
     @Test fun externalSkinSmokeTest() {

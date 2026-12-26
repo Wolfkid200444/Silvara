@@ -41,6 +41,7 @@ fun Updates(m: Manager) {
             Hint(when {
                 m.checking -> "Checking GitHub releases…"
                 m.checkError.contains("GitHub") -> "The release check failed."
+                m.lastChecked == 0L -> "Tap Check now to look for a newer release."
                 BuildConfig.DEBUG -> "Development build. Signed updates will be available through GitHub releases."
                 else -> "No newer stable release found."
             })
@@ -58,10 +59,12 @@ fun Updates(m: Manager) {
                 newer != null -> "Update · ${item.file.label} → ${newer.label}"
                 m.checking -> "Checking…"
                 m.checkError.contains(item.mod.title) -> "Check failed"
+                m.lastChecked == 0L -> "${item.file.label} · Not checked"
                 else -> "${item.file.label} · Up to date"
             }
             SearchRow(item.mod, status) { m.open(item.mod) }
         }
     }
-    Hint("Silvara checks on startup. You choose when to install each update.")
+    Hint(if (m.options.autoCheck) "Silvara checks on startup. You choose when to install each update."
+        else "Automatic checks are off in Settings. You can still check manually.")
 }

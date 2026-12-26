@@ -35,13 +35,36 @@ class PakService : IPaks.Stub() {
         return file.digest()
     }
 
-    private fun checkChange(file: File, expected: String) {
-        check(current(file) == expected) { "This PAK changed outside Silvara. Nothing was overwritten." }
-        val pidof = ProcessBuilder("/system/bin/pidof", GAME).start()
-        val processes = pidof.inputStream.bufferedReader().use { it.readText().trim() }
-        check(pidof.waitFor() == 1 && processes.isEmpty()) {
-            "Close Silver Palace completely before changing mods."
+    override fun isRunning(): Boolean {
+        val pidof = ProcessBuilder("/system/bin/pidof", GAME).redirectErrorStream(true).start()
+        val output = pidof.inputStream.bufferedReader().use { it.readText().trim() }
+        val result = pidof.waitFor()
+        check(result == 0 || result == 1 && output.isEmpty()) { "Could not check Silver Palace. Reconnect Shizuku." }
+        return result == 0
+    }
+
+    // Called only from the confirmation dialog. No caller-provided commands or packages.
+    @Synchronized
+    override fun stopGame() = result {
+        if (isRunning()) {
+            val stop = ProcessBuilder("/system/bin/cmd", "activity", "force-stop", "--user", "0", GAME)
+                .redirectErrorStream(true).start()
+            val output = stop.inputStream.bufferedReader().use { it.readText() }
+            check(stop.waitFor() == 0 && !output.contains("Exception")) {
+                "Android blocked the stop request. Open Silver Palace’s app info to force stop it."
+            }
+            repeat(12) {
+                if (!isRunning()) return@result ""
+                Thread.sleep(150)
+            }
+            error("Silver Palace is still running. Close it in Android settings.")
         }
+        ""
+    }
+
+    private fun checkChange(file: File, expected: String) {
+        check(current(file) == expected) { "This file changed outside Silvara. Nothing was overwritten." }
+        check(!isRunning()) { CLOSE_GAME }
     }
 
     override fun probe() = result { checkFolder(); "" }
