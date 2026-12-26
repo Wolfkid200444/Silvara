@@ -2,7 +2,7 @@
 
 [![Android build](https://github.com/Wolfkid200444/Silvara/actions/workflows/android.yml/badge.svg)](https://github.com/Wolfkid200444/Silvara/actions/workflows/android.yml)
 
-An unofficial Android mod manager for the **Google Play edition of Silver Palace**.
+An unofficial Android mod manager for the **Silver Palace**.
 Browse GameBanana, install mods, switch individual mods on or off and check for updates. Built with Kotlin, Jetpack Compose and Material 3.
 
 ## Install Silvara
