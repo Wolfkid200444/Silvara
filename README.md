@@ -5,15 +5,15 @@
 An unofficial Android mod manager for the **Google Play edition of Silver Palace**.
 Browse GameBanana, install mods, switch individual mods on or off and check for updates. Built with Kotlin, Jetpack Compose and Material 3.
 
-## Try the development build
+## Install Silvara
 
-1. Open a successful [Android workflow run](https://github.com/Wolfkid200444/Silvara/actions/workflows/android.yml) while signed in to GitHub. Download its Silvara artifact and extract it.
-2. Install the APK ending in `-dev.apk`. The unsigned APK is for build verification only.
+1. Download the signed `Silvara-X.Y.Z.apk` from [GitHub Releases](https://github.com/Wolfkid200444/Silvara/releases/latest).
+2. Open the APK on Android 9 or newer and follow the installation prompts.
 3. Install and open Silver Palace. Finish the initial game download and exit the game.
 4. Install [Shizuku](https://shizuku.rikka.app/download/). On Android 11 or later, pair once with Wireless debugging and tap **Start**. Alternatively, connect a computer with [Platform Tools](https://developer.android.com/tools/releases/platform-tools), enable USB debugging, approve the computer and run the command shown in Shizuku. See the [official setup guide](https://shizuku.rikka.app/guide/setup/).
 5. Open Silvara and grant access in the Shizuku prompt. Once the folder check succeeds you can unplug the cable. Restart Shizuku after rebooting the phone. Browsing works without this permission.
 
-CI uses temporary debug certificates. APKs from different builds may not install over one another. **Disable or remove your mods before uninstalling Silvara or clearing its data.** Android deletes the private library, while active files in the game folder can remain. A public signed release is not available yet.
+**Switching from a development build?** Disable your active mods in the dev app first. The signed app installs separately and has its own library. Grant Shizuku access to the new app and download your mods there. Uninstalling the dev app deletes its private library and can leave enabled files in the game folder. Future signed updates keep your library in place.
 
 ## Check Shizuku
 
@@ -71,9 +71,13 @@ Use JDK 17 and Android SDK platform 35 with Build Tools 35.0.0. Set `ANDROID_HOM
 
 [version.properties](version.properties) is the source of truth. Increase `VERSION_NAME` using `major.minor.patch`. Android version codes use `major × 1,000,000 + minor × 1,000 + patch`, with minor and patch limited to 999. The minimum Android API is 28. Development builds use `io.github.silvara.debug`, separate from `io.github.silvara`.
 
-[GitHub Actions](.github/workflows/android.yml) tests and builds pushes to main, pull requests, version tags and manual runs. A tag must match the declared version, for example `v0.3.0`. The workflow uploads a development APK, an unsigned optimized APK and SHA-256 checksums as temporary artifacts. **It has read-only repository permissions and never publishes a release.**
+[GitHub Actions](.github/workflows/android.yml) tests and builds pushes to main, pull requests, version tags and manual runs. Temporary build artifacts contain a development APK with a temporary debug certificate, an unsigned optimized APK for verification and SHA-256 checksums.
 
-For future signed releases, the updater expects a stable GitHub release tagged `vX.Y.Z` with an asset named `Silvara-X.Y.Z.apk` and GitHub's SHA-256 digest. It verifies the digest, package, version code and signing certificate before opening Android's installer for approval. Development builds link to the release page instead.
+To publish, push the version change to main, then push a matching annotated tag. The tag message becomes the release notes. For example, after bumping to 0.3.1 and committing the changes, run `git tag -a v0.3.1 -m "Describe the changes here"` and `git push origin v0.3.1`.
+
+Only a new version tag triggers signing after the build, tests and lint pass. The GitHub `release` environment holds `SILVARA_KEYSTORE_BASE64` (PKCS12, alias `silvara`) and `SILVARA_STORE_PASSWORD`. The release job checks the package, version and signing certificate before publishing `Silvara-X.Y.Z.apk` and `SHA256SUMS`. Keep a private backup of the original key and password for future updates.
+
+The updater verifies GitHub's SHA-256 digest, package, version code and signing certificate before opening Android's installer for approval. Development builds link to the release page instead.
 
 ## Credits
 

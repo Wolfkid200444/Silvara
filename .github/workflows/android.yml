@@ -50,3 +50,58 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    concurrency: silvara-releases
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check release order and download this run's build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 \
+            --json tagName --jq '.[].tagName' | sort -V | tail -1)
+          if ! printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V -C -u; then
+            echo "::error::Release tag must be newer than $latest"
+            exit 1
+          fi
+          gh run download "$GITHUB_RUN_ID" --name "Silvara-$version-build-$GITHUB_RUN_NUMBER"
+          sha256sum --check SHA256SUMS
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "APK=Silvara-$version.apk" >> "$GITHUB_ENV"
+      - name: Sign and verify the optimized APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SILVARA_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SILVARA_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          IFS=. read -r major minor patch <<< "$VERSION"
+          code=$((major * 1000000 + minor * 1000 + patch))
+          unsigned="Silvara-$VERSION-unsigned.apk"
+          "$tools/aapt" dump badging "$unsigned" | grep -F "package: name='io.github.silvara' versionCode='$code' versionName='$VERSION'"
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias silvara --ks-pass env:STORE_PASSWORD \
+            --out "$APK" "$unsigned"
+          cert=675592ecc90928da7dc450a61cb3b04acc8979127f01b829ed49f3cd8bc13fa1
+          "$tools/apksigner" verify --print-certs "$APK" | grep -Fx "Signer #1 certificate SHA-256 digest: $cert"
+          sha256sum "$APK" > SHA256SUMS
+      - name: Publish signed APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$APK" SHA256SUMS \
+            --verify-tag --title "Silvara $VERSION" --notes-from-tag --latest
