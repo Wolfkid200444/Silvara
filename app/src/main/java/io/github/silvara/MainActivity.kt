@@ -1,0 +1,202 @@
+package io.github.silvara
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+
+class MainActivity : ComponentActivity() {
+    private val model by viewModels<Manager>()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { Silvara(model) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.refresh()
+        if (model.lastChecked > 0 && System.currentTimeMillis() - model.lastChecked > 3600000L) {
+            model.checkUpdates()
+        }
+    }
+}
+
+fun Context.launchApp(pkg: String, fallback: String) {
+    startActivity(packageManager.getLaunchIntentForPackage(pkg)
+        ?: Intent(Intent.ACTION_VIEW, Uri.parse(fallback)))
+}
+
+fun Context.browse(url: String) {
+    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure {
+        android.widget.Toast.makeText(this, "No browser available.", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+private val night = darkColorScheme(
+    primary = Color(0xFF87E5D6), onPrimary = Color(0xFF003732),
+    primaryContainer = Color(0xFF164C48), onPrimaryContainer = Color(0xFFB2F5E9),
+    secondary = Color(0xFFB0CECA), secondaryContainer = Color(0xFF254641),
+    onSecondaryContainer = Color(0xFFA9EEE3), tertiary = Color(0xFFFFD69A),
+    background = Color(0xFF0D1518), onBackground = Color(0xFFE7F0F1),
+    surface = Color(0xFF0D1518), onSurface = Color(0xFFE7F0F1),
+    surfaceVariant = Color(0xFF29393C), onSurfaceVariant = Color(0xFFAFC2C5),
+    surfaceContainer = Color(0xFF172326), surfaceContainerLow = Color(0xFF132023),
+    surfaceContainerHigh = Color(0xFF1D2C2F), surfaceContainerHighest = Color(0xFF29393C),
+    outline = Color(0xFF849C9C), outlineVariant = Color(0xFF364749)
+)
+private val day = lightColorScheme(
+    primary = Color(0xFF006B60), onPrimary = Color.White,
+    primaryContainer = Color(0xFFABF4E6), onPrimaryContainer = Color(0xFF003931),
+    secondary = Color(0xFF415F5B), secondaryContainer = Color(0xFFC6EBE5),
+    onSecondaryContainer = Color(0xFF00453D), tertiary = Color(0xFF795520),
+    background = Color(0xFFF5FAFA), onBackground = Color(0xFF102021),
+    surface = Color(0xFFF5FAFA), onSurface = Color(0xFF102021),
+    surfaceVariant = Color(0xFFDCEAE8), onSurfaceVariant = Color(0xFF475D5B),
+    surfaceContainer = Color(0xFFE7F1EF), surfaceContainerLow = Color(0xFFEDF6F5),
+    surfaceContainerHigh = Color(0xFFE2EEED), surfaceContainerHighest = Color(0xFFD7E6E5),
+    outline = Color(0xFF6A8280), outlineVariant = Color(0xFFBDD0CD)
+)
+
+@Composable
+private fun Silvara(m: Manager) {
+    val context = LocalContext.current
+    val snack = remember { SnackbarHostState() }
+    var setup by rememberSaveable { mutableStateOf(false) }
+    val showSetup = m.onboarding || setup
+    val pages = Page.entries
+    val icons = listOf(Icons.Outlined.Widgets, Icons.Outlined.Explore, Icons.Outlined.SystemUpdateAlt)
+    val wide = with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() >= 680.dp
+    }
+    BackHandler(enabled = !m.onboarding && (setup || m.page != Page.Library)) {
+        if (setup) setup = false else m.page = Page.Library
+    }
+    LaunchedEffect(m.message) {
+        m.message?.let {
+            snack.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long)
+            m.message = null
+        }
+    }
+    LaunchedEffect(m.apk) {
+        m.apk?.let {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", it)
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }.onFailure { m.message = "No package installer is available." }
+            m.apk = null
+        }
+    }
+    val connect = { setup = true }
+    val dismiss = { setup = false; m.welcomeDone() }
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) night else day) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snack) },
+            topBar = {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).height(72.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.emblem), null,
+                        Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF103338)).scale(1.29f))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Silvara", fontSize = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.7).sp)
+                    Spacer(Modifier.weight(1f))
+                    if (!showSetup) {
+                        FilledTonalButton(onClick = connect, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                            Icon(if (m.ready) Icons.Outlined.CheckCircle else Icons.Outlined.Link,
+                                null, Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (m.ready) "Connected" else "Set up")
+                        }
+                    } else if (!m.onboarding) IconButton(onClick = dismiss) {
+                        Icon(Icons.Outlined.Close, "Close setup")
+                    }
+                }
+            },
+            bottomBar = {
+                if (!showSetup && !wide) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    pages.forEachIndexed { i, page ->
+                        NavigationBarItem(selected = m.page == page, onClick = { m.page = page },
+                            icon = { NavIcon(page, icons[i], m.count) }, label = { Text(page.name) })
+                    }
+                }
+            }
+        ) { insets ->
+            Row(Modifier.fillMaxSize().padding(insets).imePadding()) {
+                if (wide && !showSetup) NavigationRail(windowInsets = WindowInsets(0)) {
+                    pages.forEachIndexed { i, page ->
+                        NavigationRailItem(selected = m.page == page, onClick = { m.page = page },
+                            icon = { NavIcon(page, icons[i], m.count) }, label = { Text(page.name) })
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    m.busy?.let {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(it, Modifier.padding(8.dp), style = MaterialTheme.typography.labelLarge)
+                    }
+                    key(showSetup, m.page) {
+                        Column(Modifier.widthIn(max = 740.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 30.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            when {
+                                showSetup -> Setup(m, dismiss)
+                                m.page == Page.Library -> LibraryPage(m, connect)
+                                m.page == Page.Discover -> Discover(m)
+                                else -> Updates(m)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        m.selected?.let { DetailSheet(m, it, connect) }
+    }
+}
+
+@Composable
+private fun NavIcon(page: Page, icon: androidx.compose.ui.graphics.vector.ImageVector, count: Int) {
+    BadgedBox(badge = { if (page == Page.Updates && count > 0) Badge { Text(count.toString()) } }) {
+        Icon(icon, null)
+    }
+}
+
+fun requestInstall(context: Context, m: Manager, update: Release) {
+    if (BuildConfig.DEBUG) {
+        context.browse("$GITHUB/releases/latest")
+    } else if (!context.packageManager.canRequestPackageInstalls()) {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")))
+        }.onFailure { m.message = "Enable installs for Silvara in Android settings." }
+    } else m.upgrade(update)
+}

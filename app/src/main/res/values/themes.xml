@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Silvara" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0D1619</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <color name="ink">#103338</color>
+</resources>
