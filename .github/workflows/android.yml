@@ -92,6 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/35.0.0"
+          export PATH="$JAVA_HOME_17_X64/bin:$PATH"
           export JAVA_HOME="$JAVA_HOME_17_X64"
           IFS=. read -r major minor patch <<< "$VERSION"
           code=$((major * 1000000 + minor * 1000 + patch))
@@ -110,5 +111,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object)
+          if [[ $(jq -r .type <<< "$tag") == tag ]]; then
+            sha=$(jq -r .sha <<< "$tag")
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message > notes.md
+          else
+            echo "Silvara $VERSION for Android" > notes.md
+          fi
           gh release create "$GITHUB_REF_NAME" "$APK" SHA256SUMS \
-            --verify-tag --title "Silvara $VERSION" --notes-from-tag --latest
+            --verify-tag --title "Silvara $VERSION" --notes-file notes.md --latest
