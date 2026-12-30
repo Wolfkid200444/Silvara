@@ -1,0 +1,29 @@
+app/src/main/java/io/github/silvara/Library.kt
+  s_48421e09b4ff85::t_1e2f7e1cbed4ad 13-15,25-26,46-50,254,259-262,267-282,285-287,297,300-302,307-316,333
+app/src/main/java/io/github/silvara/Manager.kt
+  s_48421e09b4ff85::t_c1846554e136cc 437,451-452,455,464,473,480-481,488,501
+app/src/main/java/io/github/silvara/ModDetails.kt
+  s_48421e09b4ff85::t_a7391ebb454018 76-78,101-108
+app/src/main/java/io/github/silvara/Network.kt
+  s_48421e09b4ff85::t_ae67b69876b6ee 89,94
+app/src/main/java/io/github/silvara/Pak.kt
+  s_48421e09b4ff85::t_fa3c65c4e4b613 71-82,101,107,110-116,118,123-125,127-129,134-135,138-144,147-176,178,180,182-183,185-186,189-222,224-227,230,232-244,247-249
+app/src/test/java/io/github/silvara/LibraryTest.kt
+  s_48421e09b4ff85::t_ceff46aba8d2f7 112-113,123-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "df72b9c9d98bd12dca1c16af5f4cdaeecc52954d",
+  "prompts": {},
+  "sessions": {
+    "s_48421e09b4ff85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a79fb40-e2e1-47c7-a96c-86c129b380f8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Wolfkid200444 <32025746+Wolfkid200444@users.noreply.github.com>"
+    }
+  }
+}
