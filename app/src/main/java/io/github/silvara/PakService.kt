@@ -138,4 +138,19 @@ class PakService : IPaks.Stub() {
         writeManifest(readManifest().apply { remove(file.name) })
         ""
     }
+
+    @Synchronized
+    override fun purge() = result {
+        checkFolder()
+        check(!isRunning()) { CLOSE_GAME }
+        var removed = 0
+        dir.listFiles().orEmpty().forEach { entry ->
+            if (entry.isFile && entry.extension.lowercase() in modExtensions) {
+                check(entry.delete()) { "Android could not remove ${entry.name}." }
+                removed++
+            }
+        }
+        manifestFile.delete()
+        removed.toString()
+    }
 }

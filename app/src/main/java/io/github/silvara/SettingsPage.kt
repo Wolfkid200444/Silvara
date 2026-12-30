@@ -123,8 +123,25 @@ fun SettingsPage(m: Manager, connect: () -> Unit) {
                 Text("Clean leftover files")
             }
         }
+        var confirmPurge by remember { mutableStateOf(false) }
+        if (confirmPurge) AlertDialog(
+            onDismissRequest = { confirmPurge = false },
+            title = { Text("Purge game folder?") },
+            text = { Text("This removes every .pak, .utoc, and .ucas mod file from Silver Palace’s Saved/Paks folder, including files installed outside Silvara. BaseResource and your downloaded library in Silvara are kept intact.") },
+            confirmButton = {
+                TextButton(onClick = { confirmPurge = false; m.purgeGameFolder() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text("Purge")
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmPurge = false }) { Text("Cancel") } }
+        )
         OutlinedButton(onClick = { if (m.ready) m.verifyFiles() else connect() },
             enabled = m.busy == null, modifier = Modifier.fillMaxWidth()) { Text("Verify mod files") }
+        OutlinedButton(onClick = { if (m.ready) confirmPurge = true else connect() },
+            enabled = m.busy == null,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.fillMaxWidth()) { Text("Purge game folder") }
     }
     FilledTonalButton(onClick = { m.page = Page.Updates }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Icon(Icons.Outlined.SystemUpdateAlt, null, Modifier.size(20.dp))

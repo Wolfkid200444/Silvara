@@ -10,4 +10,5 @@ interface IPaks {
     boolean isRunning() = 5;
     String stopGame() = 6;
     String managed() = 7;
+    String purge() = 8;
 }

@@ -66,6 +66,7 @@ interface GameFiles {
     fun put(name: String, expected: String, sha: String, source: File)
     fun remove(name: String, expected: String)
     fun managed(): Map<String, String> = emptyMap()
+    fun purgeAll(): Int = 0
 }
 
 class RemoteFiles(private val service: IPaks) : GameFiles {
@@ -90,6 +91,7 @@ class RemoteFiles(private val service: IPaks) : GameFiles {
             }
         }
     }
+    override fun purgeAll() = service.purge().checked().toInt()
 }
 
 /** All operations are serialized by the view model, including reconciling after process death. */
@@ -222,6 +224,13 @@ class Library(private val root: File) {
             game.remove(name, sha)
         }
         return leftovers.size
+    }
+
+    fun purgeGameFolder(game: GameFiles): Int {
+        check(!game.isRunning()) { CLOSE_GAME }
+        val removed = game.purgeAll()
+        read(game)
+        return removed
     }
 
     private fun records(game: GameFiles?): List<Installed> = root.listFiles().orEmpty()

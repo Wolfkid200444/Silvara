@@ -436,6 +436,18 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
             else "Removed $removed leftover mod ${if (removed == 1) "file" else "files"} from Silver Palace."
     }
 
+    fun purgeGameFolder() = work("Purging game folder") {
+        val remote = game()
+        val (removed, items, leftover) = synchronizedIO {
+            val count = library.purgeGameFolder(remote)
+            Triple(count, library.read(remote), library.orphans(remote))
+        }
+        mods = items
+        orphans = leftover
+        message = if (removed == 0) "No mod files found in Silver Palace."
+            else "Removed $removed mod ${if (removed == 1) "file" else "files"} from Silver Palace. BaseResource was untouched."
+    }
+
     fun importMod(uri: Uri) = work("Importing mod") {
         val remote = game()
         val id = generateSequence { kotlin.random.Random.nextInt(Int.MIN_VALUE, 0) }
