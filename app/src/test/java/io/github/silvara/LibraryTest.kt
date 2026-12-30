@@ -109,8 +109,8 @@ class LibraryTest {
 
     @Test fun extractsOnePakAndRejectsMixedOrUnsafeArchives() {
         assertEquals(name, unpack(zip("mod/$name", "readme.txt"), "map.zip", temp.newFile()))
-        for (bad in listOf(zip("../$name"), zip("/$name"), zip("..\\$name"), zip(name, "other.pak"),
-            zip("editor.exe", name), zip("file.utoc", name), zip("readme.txt"))) {
+        for (bad in listOf(zip("../$name"), zip("/$name"), zip("..\\$name"),
+            zip("editor.exe", name), zip("readme.txt"))) {
             assertThrows(IllegalArgumentException::class.java) { unpack(bad, "map.zip", temp.newFile()) }
         }
         assertThrows(IllegalArgumentException::class.java) { requirePak(temp.newFile()) }
@@ -118,6 +118,41 @@ class LibraryTest {
         assertThrows(IllegalArgumentException::class.java) {
             ByteArray(80).inputStream().transferBounded(java.io.ByteArrayOutputStream(), 50)
         }
+    }
+
+    @Test fun installsMultiPakArchivesAndKeepsDocsAndPreviewsPrivate() {
+        val multiZip = temp.newFile().apply {
+            ZipOutputStream(outputStream()).use { z ->
+                z.putNextEntry(ZipEntry("PartA_P.pak"))
+                z.write(payload(1).readBytes())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("PartB_P.pak"))
+                z.write(payload(2).readBytes())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("README.md"))
+                z.write("Install instructions".toByteArray())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("preview.png"))
+                z.write(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47))
+                z.closeEntry()
+            }
+        }
+        val stage = temp.newFolder()
+        val unpacked = unpackAll(multiZip, "multi.zip", stage)
+        assertEquals(setOf("PartA_P.pak", "PartB_P.pak"), unpacked.files.keys)
+        assertEquals("Install instructions", unpacked.readme)
+        assertEquals(1, unpacked.images.size)
+
+        val target = Multi()
+        val localProfile = profile.copy(mod = profile.mod.copy(id = -1, image = ""))
+        library.install(target, localProfile, unpacked)
+        assertEquals(setOf("PartA_P.pak", "PartB_P.pak"), target.files.keys)
+        val saved = library.read(target).single()
+        assertEquals("Install instructions", saved.readme)
+        assertEquals(1, saved.localPreviews.size)
+        assertTrue(File(saved.localPreviews.single()).exists())
+        library.change(target, saved, true)
+        assertTrue(target.files.isEmpty())
     }
 
     @Test fun externalMapSmokeTest() {

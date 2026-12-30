@@ -73,7 +73,9 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            val images = profile?.previews.orEmpty().ifEmpty { listOfNotNull(mod.image.takeIf { it.isNotBlank() }) }
+            val images = profile?.previews.orEmpty()
+                .ifEmpty { item?.localPreviews.orEmpty() }
+                .ifEmpty { listOfNotNull(mod.image.takeIf { it.isNotBlank() }) }
             val pager = rememberPagerState { images.size }
             if (images.isNotEmpty()) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer)) {
@@ -96,6 +98,14 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                 if (profile != null || item != null || m.listings.any { it.mod.id == mod.id }) FavoriteButton(m, mod)
             }
             if (item != null) InstalledFiles(item)
+            if (item?.readme?.isNotBlank() == true) {
+                Panel {
+                    Text("Bundled documentation", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    SelectionContainer {
+                        Text(item.readme, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             if (mod.local) {
                 Hint("Imported files have no online compatibility report. Enable only files you trust.")
             } else if (profile == null) {

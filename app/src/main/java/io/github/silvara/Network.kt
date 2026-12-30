@@ -86,12 +86,12 @@ object Network {
         }
     }
 
-    fun fetchPak(file: Download, cache: File, out: File, progress: (Long) -> Unit): String {
+    fun fetchPak(file: Download, cache: File, outDir: File, progress: (Long) -> Unit): UnpackedArchive {
         val archive = File.createTempFile("mod", ".part", cache)
         try {
             download("$GB/dl/${file.id}", archive, file.size, progress)
             check(archive.digest("MD5") == file.md5) { "GameBanana checksum mismatch." }
-            return unpack(archive, file.name, out)
+            return unpackAll(archive, file.name, outDir)
         } finally {
             archive.delete()
         }

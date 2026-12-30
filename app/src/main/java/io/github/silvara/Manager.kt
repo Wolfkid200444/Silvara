@@ -434,7 +434,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         val remote = game()
         val id = generateSequence { kotlin.random.Random.nextInt(Int.MIN_VALUE, 0) }
             .first { candidate -> mods.none { it.mod.id == candidate } }
-        val pak = File.createTempFile("import", ".part", app.filesDir)
+        val stageDir = File(app.filesDir, "import-${System.nanoTime()}").apply { mkdirs() }
         try {
             mods = synchronizedIO {
                 val resolver = app.contentResolver
@@ -448,11 +448,11 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
                     requireNotNull(resolver.openInputStream(uri)).use { input ->
                         source.outputStream().use { input.transferBounded(it, MAX_BYTES) }
                     }
-                    val name = unpack(source, filename, pak)
-                    val mod = Mod(id, name.substringBeforeLast('.'), "Local file", "")
+                    val unpacked = unpackAll(source, filename, stageDir)
+                    val mod = Mod(id, unpacked.primary.substringBeforeLast('.'), "Local file", "")
                     val file = Download(id, filename, "Local", System.currentTimeMillis() / 1000,
                         source.length(), source.digest("MD5"))
-                    library.install(remote, Profile(mod, file, "", "", category = "Local"), name, pak, false)
+                    library.install(remote, Profile(mod, file, "", "", category = "Local"), unpacked, false)
                     library.read(remote)
                 } finally {
                     source.delete()
@@ -461,7 +461,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
             showInLibrary(id)
             message = "Imported into ${loadouts.active}. Enable only files you trust."
         } finally {
-            pak.removeParts()
+            stageDir.deleteRecursively()
         }
     }
 
@@ -470,22 +470,22 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         val autoEnable = options.autoEnable && !gameRunning
         selected = null
         work("Downloading ${profile.mod.title}") {
-            val file = File.createTempFile("pak", ".part", app.filesDir)
+            val stageDir = File(app.filesDir, "pak-${System.nanoTime()}").apply { mkdirs() }
             try {
                 val remote = game()
                 if (mods.any { it.mod.id == profile.mod.id && it.enabled }) {
                     check(!withContext(Dispatchers.IO) { remote.isRunning() }) { CLOSE_GAME }
                 }
                 progress = 0
-                val name = withContext(Dispatchers.IO) {
-                    Network.fetchPak(download, app.cacheDir, file) { received ->
+                val unpacked = withContext(Dispatchers.IO) {
+                    Network.fetchPak(download, app.cacheDir, stageDir) { received ->
                         progress = (received * 100 / download.size).toInt()
                     }
                 }
                 progress = null
                 busy = "Verifying and saving"
                 mods = synchronizedIO {
-                    library.install(remote, profile, name, file, autoEnable)
+                    library.install(remote, profile, unpacked, autoEnable)
                     library.read(remote)
                 }
                 updates = updates - profile.mod.id
@@ -498,7 +498,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
                     else -> "Saved to your library with the mod switched off."
                 }
             } finally {
-                file.removeParts()
+                stageDir.deleteRecursively()
             }
         }
     }

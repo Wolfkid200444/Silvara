@@ -5,6 +5,12 @@
 An unofficial Android mod manager for the **Silver Palace**.
 Browse GameBanana, install mods, switch individual mods on or off and check for updates. Built with Kotlin, Jetpack Compose and Material 3.
 
+## Screenshots
+
+| Mods | Browse (GameBanana) | Settings |
+| :---: | :---: | :---: |
+| ![Mods tab](docs/screenshots/mods.png) | ![Browse tab](docs/screenshots/browse.png) | ![Settings tab](docs/screenshots/settings.png) |
+
 ## Install Silvara
 
 1. Download the signed `Silvara-X.Y.Z.apk` from [GitHub Releases](https://github.com/Wolfkid200444/Silvara/releases/latest).
@@ -51,7 +57,7 @@ New downloads stay switched off if the game is running, if automatic activation 
 - **Skins** lists GameBanana character categories. Unverified mods require a separate confirmation. Verified mobile mods are listed in [verified-mods.json](app/src/main/resources/verified-mods.json).
 - **App & mod updates** checks the latest stable GitHub release and each installed mod on startup or on demand. Mod updates preserve the enabled state. A newer file must have a new GameBanana file ID and later upload order. Replacing a mod with a different set of filenames requires removing the old one first.
 
-Silvara accepts a standalone PAK or a ZIP with one PAK and an optional matching UTOC/UCAS pair, up to 256 MiB unpacked. It ignores simple documentation and images. Unknown executables, multiple variants inside a single archive, mismatched sets and desktop-only packages are unsupported. A preview or a clean scan does not establish compatibility or safety. Mods can break after patches or conflict with game rules. Use only files you trust.
+Silvara accepts standalone `.pak`, `.utoc` or `.ucas` files, or `.zip` and `.7z` archives containing one or more Unreal `.pak`/`.utoc`/`.ucas` files, up to 512 MiB unpacked. Bundled documentation (`.md`/`.txt`) and preview images are kept private inside Silvara so you can view them in the mod sheet without copying them into Silver Palace's `Saved/Paks` folder. Unknown executables and desktop-only loaders are unsupported. A preview or a clean scan does not establish compatibility or safety. Mods can break after patches or conflict with game rules. Use only files you trust.
 
 ### Recovery
 

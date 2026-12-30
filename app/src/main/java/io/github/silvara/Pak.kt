@@ -68,6 +68,18 @@ fun File.removeParts() {
 }
 
 private val ignoredArchiveExts = setOf("md", "txt", "json", "uplugin", "png", "jpg", "jpeg", "webp", "gif")
+private val docArchiveExts = setOf("md", "txt")
+private val imageArchiveExts = setOf("png", "jpg", "jpeg", "webp")
+private const val MAX_DOC_BYTES = 32L * 1024
+private const val MAX_IMAGE_BYTES = 8L * 1024 * 1024
+private const val MAX_PREVIEW_IMAGES = 6
+
+data class UnpackedArchive(
+    val primary: String,
+    val files: Map<String, File>,
+    val readme: String = "",
+    val images: List<File> = emptyList()
+)
 
 fun validateContent(name: String, file: File) {
     require(file.length() in 1..MAX_BYTES) { "Invalid mod file size." }
@@ -86,92 +98,154 @@ fun validateContent(name: String, file: File) {
 
 private data class ArchiveItem(val rawName: String, val path: String, val size: Long)
 
-private fun isIgnoredArchiveEntry(rawName: String, isDirectory: Boolean): Boolean {
+private fun isSystemJunk(rawName: String, isDirectory: Boolean): Boolean {
     if (isDirectory) return true
     val normalized = rawName.replace('\\', '/')
     val leaf = normalized.substringAfterLast('/')
     return normalized.startsWith("__MACOSX/") || leaf.equals(".DS_Store", true) ||
         leaf.equals("Thumbs.db", true) ||
-        leaf.substringBeforeLast('.').equals("global", true) ||
-        leaf.substringAfterLast('.', "").lowercase() in ignoredArchiveExts
+        leaf.substringBeforeLast('.').equals("global", true)
 }
 
-private fun selectModSet(items: List<ArchiveItem>): Pair<String, String> {
+private fun isIgnoredArchiveEntry(rawName: String, isDirectory: Boolean): Boolean {
+    if (isSystemJunk(rawName, isDirectory)) return true
+    val leaf = rawName.replace('\\', '/').substringAfterLast('/')
+    return leaf.substringAfterLast('.', "").lowercase() in ignoredArchiveExts
+}
+
+private fun validateArchiveModItems(items: List<ArchiveItem>): String {
     require(items.isNotEmpty()) {
-        "Choose an archive containing an Unreal PAK, UTOC or UCAS mod set."
+        "Choose an archive containing Unreal PAK, UTOC or UCAS mod files."
     }
     require(items.all { item ->
         !item.path.startsWith('/') && ':' !in item.path && ".." !in item.path.split('/')
     }) { "Unsafe archive path." }
-    val exts = items.map { it.path.substringAfterLast('.', "").lowercase() }
-    require(exts.all { it in modExtensions } && exts.size == exts.toSet().size) {
-        "This archive has extra or mismatched files. A single matching Unreal set is required."
+    val leaves = items.map { validateName(it.path.substringAfterLast('/')) }
+    require(leaves.map { it.lowercase() }.toSet().size == leaves.size) {
+        "This archive contains duplicate mod filenames."
     }
-    val stems = items.map { it.path.substringBeforeLast('.') }.toSet()
-    val extSet = exts.toSet()
-    val validCombo = extSet == setOf("pak") ||
-        extSet == setOf("pak", "ucas", "utoc") ||
-        extSet == setOf("ucas", "utoc") ||
-        extSet == setOf("utoc") ||
-        extSet == setOf("ucas")
-    require(stems.size == 1 && validCombo) {
-        "This archive has extra or mismatched files. A single matching Unreal set is required."
+    val exts = leaves.map { it.substringAfterLast('.', "").lowercase() }
+    require(exts.all { it in modExtensions }) {
+        "This archive has unsupported files. Only Unreal PAK, UTOC and UCAS mod files are allowed."
     }
     require(items.all { it.size in 1..MAX_BYTES } && items.sumOf { it.size } <= MAX_BYTES) {
         "Unpacked files exceed 512 MB or are empty."
     }
-    val primaryExt = modExtensions.first { it in extSet }
-    val primaryPath = items.first { it.path.substringAfterLast('.', "").lowercase() == primaryExt }.path
-    return primaryExt to validateName(primaryPath.substringAfterLast('/'))
+    val primaryExt = modExtensions.first { it in exts }
+    return leaves.first { it.substringAfterLast('.', "").lowercase() == primaryExt }
+}
+
+private fun selectModSet(items: List<ArchiveItem>): Pair<String, String> {
+    val primaryLeaf = validateArchiveModItems(items)
+    return primaryLeaf.substringAfterLast('.').lowercase() to primaryLeaf
+}
+
+fun unpackAll(archive: File, filename: String, outDir: File): UnpackedArchive {
+    outDir.mkdirs()
+    val directExt = filename.substringAfterLast('.', "").lowercase()
+    if (directExt in modExtensions) {
+        val leaf = validateName(filename)
+        val dest = File(outDir, leaf)
+        archive.copyTo(dest, overwrite = true)
+        validateContent(leaf, dest)
+        return UnpackedArchive(leaf, mapOf(leaf to dest))
+    }
+
+    val extractedMods = linkedMapOf<String, File>()
+    val previewsDir = File(outDir, "previews")
+    val extractedImages = mutableListOf<File>()
+    var readmeText = ""
+    var readmeIsPreferred = false
+
+    fun collectExtra(path: String, size: Long, open: () -> InputStream) {
+        val leaf = path.substringAfterLast('/')
+        val ext = leaf.substringAfterLast('.', "").lowercase()
+        if (ext in docArchiveExts && size in 1..MAX_DOC_BYTES) {
+            val preferred = leaf.startsWith("readme", ignoreCase = true)
+            if (readmeText.isEmpty() || (preferred && !readmeIsPreferred)) {
+                val buf = java.io.ByteArrayOutputStream()
+                open().use { it.transferBounded(buf, MAX_DOC_BYTES) }
+                readmeText = buf.toString("UTF-8").trim()
+                readmeIsPreferred = preferred
+            }
+        } else if (ext in imageArchiveExts && size in 1..MAX_IMAGE_BYTES && extractedImages.size < MAX_PREVIEW_IMAGES) {
+            previewsDir.mkdirs()
+            val imgFile = File(previewsDir, "preview_${extractedImages.size}.$ext")
+            open().use { input -> imgFile.outputStream().use { input.transferBounded(it, MAX_IMAGE_BYTES) } }
+            extractedImages.add(imgFile)
+        }
+    }
+
+    if (directExt == "7z") {
+        SevenZFile.Builder().setFile(archive).get().use { sevenZ ->
+            val allEntries = sevenZ.entries.toList()
+            require(allEntries.size in 1..150) { "Unsupported archive size." }
+            val modItems = allEntries.filterNot { isIgnoredArchiveEntry(it.name, it.isDirectory) }
+                .map { ArchiveItem(it.name, it.name.replace('\\', '/'), it.size) }
+            val primaryLeaf = validateArchiveModItems(modItems)
+            val wantedMods = modItems.associateBy { it.rawName }
+            while (true) {
+                val entry = sevenZ.nextEntry ?: break
+                if (isSystemJunk(entry.name, entry.isDirectory)) continue
+                val modItem = wantedMods[entry.name]
+                if (modItem != null) {
+                    val leaf = validateName(modItem.path.substringAfterLast('/'))
+                    val dest = File(outDir, leaf)
+                    sevenZ.getInputStream(entry).use { input ->
+                        dest.outputStream().use { require(input.transferBounded(it, modItem.size) == modItem.size) }
+                    }
+                    validateContent(leaf, dest)
+                    extractedMods[leaf] = dest
+                } else {
+                    collectExtra(entry.name.replace('\\', '/'), entry.size) { sevenZ.getInputStream(entry) }
+                }
+            }
+            require(extractedMods.size == modItems.size) { "Incomplete 7Z archive." }
+            return UnpackedArchive(primaryLeaf, extractedMods, readmeText, extractedImages)
+        }
+    }
+
+    ZipFile(archive).use { zip ->
+        require(zip.size() in 1..150) { "Unsupported archive size." }
+        val allEntries = zip.entries().asSequence().toList()
+        val modEntries = allEntries.filterNot { isIgnoredArchiveEntry(it.name, it.isDirectory) }
+        val modItems = modEntries.map { ArchiveItem(it.name, it.name.replace('\\', '/'), it.size) }
+        val primaryLeaf = validateArchiveModItems(modItems)
+        val modSet = modEntries.map { it.name }.toSet()
+        for (entry in allEntries) {
+            if (isSystemJunk(entry.name, entry.isDirectory)) continue
+            val path = entry.name.replace('\\', '/')
+            if (entry.name in modSet) {
+                val leaf = validateName(path.substringAfterLast('/'))
+                val dest = File(outDir, leaf)
+                zip.getInputStream(entry).use { input ->
+                    dest.outputStream().use { require(input.transferBounded(it, entry.size) == entry.size) }
+                }
+                validateContent(leaf, dest)
+                extractedMods[leaf] = dest
+            } else {
+                collectExtra(path, entry.size) { zip.getInputStream(entry) }
+            }
+        }
+        return UnpackedArchive(primaryLeaf, extractedMods, readmeText, extractedImages)
+    }
 }
 
 fun unpack(archive: File, filename: String, out: File): String {
-    val directExt = filename.substringAfterLast('.', "").lowercase()
-    if (directExt in modExtensions) {
-        validateName(filename)
-        archive.copyTo(out, overwrite = true)
-        validateContent(filename, out)
-        return filename
-    }
-    if (directExt == "7z") {
-        return SevenZFile.Builder().setFile(archive).get().use { sevenZ ->
-            val allEntries = sevenZ.entries.toList()
-            require(allEntries.size in 1..100) { "Unsupported archive size." }
-            val items = allEntries.filterNot { isIgnoredArchiveEntry(it.name, it.isDirectory) }
-                .map { ArchiveItem(it.name, it.name.replace('\\', '/'), it.size) }
-            val (primaryExt, leaf) = selectModSet(items)
-            val wanted = items.associateBy { it.rawName }
-            var extracted = 0
-            while (true) {
-                val entry = sevenZ.nextEntry ?: break
-                val item = wanted[entry.name] ?: continue
-                val ext = item.path.substringAfterLast('.', "").lowercase()
-                val entryLeaf = validateName(item.path.substringAfterLast('/'))
-                val dest = out.part(ext, primaryExt)
-                sevenZ.getInputStream(entry).use { input ->
-                    dest.outputStream().use { require(input.transferBounded(it, item.size) == item.size) }
-                }
-                validateContent(entryLeaf, dest)
-                extracted++
+    val tmpDir = File(out.parentFile, "${out.name}.dir").apply { deleteRecursively(); mkdirs() }
+    try {
+        val result = unpackAll(archive, filename, tmpDir)
+        val primaryExt = result.primary.substringAfterLast('.').lowercase()
+        val primaryFile = result.files.getValue(result.primary)
+        primaryFile.copyTo(out, overwrite = true)
+        result.files.forEach { (leaf, file) ->
+            if (leaf != result.primary) {
+                val ext = leaf.substringAfterLast('.').lowercase()
+                file.copyTo(out.part(ext, primaryExt), overwrite = true)
             }
-            require(extracted == items.size) { "Incomplete 7Z archive." }
-            leaf
         }
-    }
-    return ZipFile(archive).use { zip ->
-        require(zip.size() in 1..100) { "Unsupported archive size." }
-        val entries = zip.entries().asSequence().filterNot { isIgnoredArchiveEntry(it.name, it.isDirectory) }.toList()
-        val items = entries.map { ArchiveItem(it.name, it.name.replace('\\', '/'), it.size) }
-        val (primaryExt, leaf) = selectModSet(items)
-        entries.zip(items).forEach { (entry, item) ->
-            val ext = item.path.substringAfterLast('.', "").lowercase()
-            val entryLeaf = validateName(item.path.substringAfterLast('/'))
-            val dest = out.part(ext, primaryExt)
-            zip.getInputStream(entry).use { input ->
-                dest.outputStream().use { require(input.transferBounded(it, item.size) == item.size) }
-            }
-            validateContent(entryLeaf, dest)
-        }
-        leaf
+        return result.primary
+    } finally {
+        tmpDir.deleteRecursively()
     }
 }

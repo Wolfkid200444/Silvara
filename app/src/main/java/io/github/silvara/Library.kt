@@ -10,7 +10,9 @@ data class Installed(
     val companions: Map<String, String> = emptyMap(), val experimental: Boolean = false,
     val character: String = "",
     val category: String = if (character.isBlank()) "Other" else "Skins",
-    val installedAt: Long = 0
+    val installedAt: Long = 0,
+    val readme: String = "",
+    val localPreviews: List<String> = emptyList()
 ) {
     val hashes get() = companions + (name to sha)
     fun json() = JSONObject().apply {
@@ -20,6 +22,8 @@ data class Installed(
         put("companions", JSONObject(companions))
         put("experimental", experimental)
         put("character", character); put("category", category); put("installedAt", installedAt)
+        if (readme.isNotBlank()) put("readme", readme)
+        if (localPreviews.isNotEmpty()) put("localPreviews", org.json.JSONArray(localPreviews))
         put("name", name); put("sha", sha); put("enabled", enabled)
     }
 
@@ -39,7 +43,11 @@ data class Installed(
                 }.orEmpty(),
                 experimental = optBoolean("experimental"), character = optString("character"),
                 category = optString("category").ifBlank { if (optString("character").isBlank()) "Other" else "Skins" },
-                installedAt = optLong("installedAt")
+                installedAt = optLong("installedAt"),
+                readme = optString("readme"),
+                localPreviews = optJSONArray("localPreviews")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { p -> p.isNotBlank() } }
+                }.orEmpty()
             )
         }
     }
@@ -243,24 +251,40 @@ class Library(private val root: File) {
         check(other == null) { "Disable ${other?.mod?.title} before enabling another ${item.character} skin." }
     }
 
-    fun install(game: GameFiles, profile: Profile, name: String, pak: File, autoEnable: Boolean = true) {
+    fun install(game: GameFiles, profile: Profile, unpacked: UnpackedArchive, autoEnable: Boolean = true) {
         val file = requireNotNull(profile.download)
         val all = read(game)
         val old = all.find { it.mod.id == profile.mod.id }
         check(old == null || file.newerThan(old.file)) { "This version is already installed." }
-        val primaryExt = validateName(name).substringAfterLast('.').lowercase()
-        val extras = modExtensions.filter { it != primaryExt && pak.part(it, primaryExt).exists() }.associate {
-            validateName(name.substringBeforeLast('.') + ".$it") to pak.part(it, primaryExt).digest()
+        val primaryName = validateName(unpacked.primary)
+        val primaryFile = unpacked.files.getValue(unpacked.primary)
+        val extras = unpacked.files.filterKeys { it != unpacked.primary }.entries.associate { (k, v) ->
+            validateName(k) to v.digest()
         }
-        // Downloads may finish after the user has returned to the game. Keep the files private
-        // until they explicitly enable the mod when the game is closed.
         val inUse = profile.character.isNotBlank() && all.any { it.enabled && it.character == profile.character }
         val enable = old?.enabled ?: (autoEnable && !inUse && !game.isRunning())
         if (old?.enabled == true) check(!game.isRunning()) { CLOSE_GAME }
-        val item = Installed(profile.mod, file, validateName(name), pak.digest(), enable,
+
+        val modDir = File(root, profile.mod.id.toString()).apply { mkdirs() }
+        val savedPreviews = if (unpacked.images.isNotEmpty()) {
+            val destPreviews = File(modDir, "previews").apply { deleteRecursively(); mkdirs() }
+            unpacked.images.mapIndexed { idx, img ->
+                val target = File(destPreviews, "preview_$idx.${img.extension.ifBlank { "png" }}")
+                img.copyTo(target, overwrite = true)
+                target.absolutePath
+            }
+        } else old?.localPreviews.orEmpty()
+
+        val effectiveMod = if (profile.mod.image.isBlank() && savedPreviews.isNotEmpty()) {
+            profile.mod.copy(image = savedPreviews.first())
+        } else profile.mod
+
+        val item = Installed(effectiveMod, file, primaryName, primaryFile.digest(), enable,
             companions = extras, experimental = profile.experimental, character = profile.character,
             category = if (profile.character.isNotBlank()) "Skins" else profile.category,
-            installedAt = old?.installedAt ?: System.currentTimeMillis())
+            installedAt = old?.installedAt ?: System.currentTimeMillis(),
+            readme = unpacked.readme.ifBlank { old?.readme.orEmpty() },
+            localPreviews = savedPreviews)
         checkCharacter(all, item)
         check(old?.conflict != true && (old == null || old.hashes.keys == item.hashes.keys)) {
             "The mod’s file set changed. Review and remove the old version before installing."
@@ -270,12 +294,24 @@ class Library(private val root: File) {
             "Another mod already manages this file."
         }
         item.hashes.forEach { (filename, hash) ->
-            val source = pak.part(filename.substringAfterLast('.').lowercase(), primaryExt)
+            val source = unpacked.files.getValue(filename)
             val payload = item.payload(hash)
             if (payload.exists() && payload.digest() == hash) source.delete()
-            else check(source.renameTo(payload)) { "Could not save the mod to the library." }
+            else check(source.renameTo(payload) || (source.copyTo(payload, overwrite = true).let { source.delete(); true })) {
+                "Could not save the mod to the library."
+            }
         }
         apply(game, old, item)
+    }
+
+    fun install(game: GameFiles, profile: Profile, name: String, pak: File, autoEnable: Boolean = true) {
+        val primaryExt = validateName(name).substringAfterLast('.').lowercase()
+        val files = linkedMapOf(validateName(name) to pak)
+        modExtensions.filter { it != primaryExt && pak.part(it, primaryExt).exists() }.forEach { ext ->
+            val sideName = validateName(name.substringBeforeLast('.') + ".$ext")
+            files[sideName] = pak.part(ext, primaryExt)
+        }
+        install(game, profile, UnpackedArchive(validateName(name), files), autoEnable)
     }
 
     fun change(game: GameFiles, item: Installed, remove: Boolean) {
@@ -294,6 +330,7 @@ class Library(private val root: File) {
             state.copy(sets = state.sets.mapValues { it.value - item.mod.id }).save(root)
             check(File(item.dir(), "current").delete()) { "Cannot remove the library entry." }
             item.hashes.values.forEach { item.payload(it).delete() }
+            File(item.dir(), "previews").deleteRecursively()
             item.dir().delete()
         }
     }
