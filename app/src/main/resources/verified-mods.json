@@ -1,0 +1,31 @@
+[
+  {
+    "modId": 758581,
+    "name": "Ashley Assistant Outfit",
+    "files": [
+      { "id": 1940180, "md5": "e782e866a6a770787cb446cc5fa96ab8" }
+    ]
+  },
+  {
+    "modId": 761932,
+    "name": "Ashley (New Assistant) - Cinematic Police Outfit",
+    "files": [
+      { "id": 1950183, "md5": "f6851d935f3f1781c25a3a504392d08c" }
+    ]
+  },
+  {
+    "modId": 759392,
+    "name": "SP Interactive Map",
+    "files": [
+      { "id": 1952279, "md5": "9a879fa33c0ba45cfc312539601c5410" }
+    ]
+  },
+  {
+    "modId": 757630,
+    "name": "Hide UID",
+    "files": [
+      { "id": 1937231, "md5": "7ae8241c7662296d210aeb15a183a19f" },
+      { "id": 1937476, "md5": "264f0a30c930165a22edba9fc9676cb2" }
+    ]
+  }
+]

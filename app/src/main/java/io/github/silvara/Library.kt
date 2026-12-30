@@ -8,7 +8,9 @@ data class Installed(
     val mod: Mod, val file: Download, val name: String, val sha: String,
     val enabled: Boolean, val conflict: Boolean = false,
     val companions: Map<String, String> = emptyMap(), val experimental: Boolean = false,
-    val character: String = ""
+    val character: String = "",
+    val category: String = if (character.isBlank()) "Other" else "Skins",
+    val installedAt: Long = 0
 ) {
     val hashes get() = companions + (name to sha)
     fun json() = JSONObject().apply {
@@ -17,7 +19,7 @@ data class Installed(
         put("added", file.added); put("size", file.size); put("md5", file.md5)
         put("companions", JSONObject(companions))
         put("experimental", experimental)
-        put("character", character)
+        put("character", character); put("category", category); put("installedAt", installedAt)
         put("name", name); put("sha", sha); put("enabled", enabled)
     }
 
@@ -35,7 +37,9 @@ data class Installed(
                         validateName(name) to parts.getString(name).also { require(it.matches(Regex("[0-9a-f]{64}"))) }
                     }
                 }.orEmpty(),
-                experimental = optBoolean("experimental"), character = optString("character")
+                experimental = optBoolean("experimental"), character = optString("character"),
+                category = optString("category").ifBlank { if (optString("character").isBlank()) "Other" else "Skins" },
+                installedAt = optLong("installedAt")
             )
         }
     }
@@ -53,6 +57,7 @@ interface GameFiles {
     fun hash(name: String): String
     fun put(name: String, expected: String, sha: String, source: File)
     fun remove(name: String, expected: String)
+    fun managed(): Map<String, String> = emptyMap()
 }
 
 class RemoteFiles(private val service: IPaks) : GameFiles {
@@ -65,6 +70,17 @@ class RemoteFiles(private val service: IPaks) : GameFiles {
     }
     override fun remove(name: String, expected: String) {
         service.remove(name, expected).checked()
+    }
+    override fun managed(): Map<String, String> {
+        val files = JSONObject(service.managed().checked()).optJSONObject("files") ?: return emptyMap()
+        return linkedMapOf<String, String>().apply {
+            files.keys().forEach { key ->
+                val sha = files.optString(key)
+                if (runCatching { validateName(key) }.isSuccess && sha.matches(Regex("[0-9a-f]{64}"))) {
+                    put(key, sha)
+                }
+            }
+        }
     }
 }
 
@@ -122,7 +138,85 @@ class Library(private val root: File) {
         File(after.dir(), "pending").delete()
     }
 
-    fun read(game: GameFiles? = null): List<Installed> = root.listFiles().orEmpty()
+    fun profiles() = Loadouts.read(root)
+
+    fun createProfile(name: String) {
+        val state = profiles()
+        check(!state.restoring) { "Reconnect to restore the previous profile first." }
+        state.create(name, records(null).enabledIds()).save(root)
+    }
+
+    fun deleteProfile(name: String) = profiles().delete(name).save(root)
+
+    fun switchProfile(game: GameFiles?, name: String) {
+        val items = read(game)
+        val state = profiles()
+        check(!state.restoring) { "Reconnect to restore the previous profile first." }
+        if (state.active == name) return
+        val before = items.enabledIds()
+        val target = state.sets.getValue(name)
+        val saved = state.copy(sets = state.sets + (state.active to before))
+        if (before != target) {
+            check(game != null) { "Connect Shizuku to switch active mods." }
+            check(!game.isRunning()) { CLOSE_GAME }
+            check(items.none { it.conflict }) { "Resolve file conflicts before switching profiles." }
+            // A process death or failed Binder call must not leave a partially applied set.
+            saved.copy(restoring = true).save(root)
+            try {
+                applySet(game, items, target)
+                saved.copy(active = name).save(root)
+            } catch (failure: Exception) {
+                runCatching { read(game) }.onFailure { failure.addSuppressed(it) }
+                throw failure
+            }
+        } else saved.copy(active = name).save(root)
+    }
+
+    private fun applySet(game: GameFiles, items: List<Installed>, target: Set<Int>) {
+        val desired = items.map { it.copy(enabled = it.mod.id in target) }
+        desired.forEach { checkCharacter(desired, it) }
+        for (item in items.sortedByDescending { it.enabled }) {
+            if (item.enabled == (item.mod.id in target)) continue
+            check(!game.isRunning()) { CLOSE_GAME }
+            check(!item.conflict) { "Check the game files before switching profiles." }
+            apply(game, item, item.copy(enabled = !item.enabled))
+        }
+    }
+
+    fun read(game: GameFiles? = null): List<Installed> {
+        val items = records(game)
+        val state = profiles()
+        if (game == null || !state.restoring) return items
+        applySet(game, items, state.sets.getValue(state.active))
+        state.copy(restoring = false).save(root)
+        return records(game)
+    }
+
+    fun verify(game: GameFiles): List<Installed> = read(game).also { items ->
+        for (item in items) {
+            check(!item.conflict && item.hashes.values.all { item.payload(it).digest() == it }) {
+                "File mismatch for ${item.mod.title}."
+            }
+        }
+    }
+
+    fun orphans(game: GameFiles): Map<String, String> {
+        val tracked = records(null).flatMap { it.hashes.keys }.map { it.lowercase() }.toSet()
+        return game.managed().filter { (name, sha) ->
+            name.lowercase() !in tracked && game.hash(name) == sha
+        }
+    }
+
+    fun cleanOrphans(game: GameFiles): Int {
+        check(!game.isRunning()) { CLOSE_GAME }
+        val leftovers = orphans(game)
+        for ((name, sha) in leftovers) {
+            game.remove(name, sha)
+        }
+        return leftovers.size
+    }
+
+    private fun records(game: GameFiles?): List<Installed> = root.listFiles().orEmpty()
         .filter { it.isDirectory && it.name.toIntOrNull() != null }.mapNotNull { folder ->
             val current = File(folder, "current")
             if (game != null) File(folder, "pending").record()?.let { recover(game, current.record(), it) }
@@ -154,26 +248,29 @@ class Library(private val root: File) {
         val all = read(game)
         val old = all.find { it.mod.id == profile.mod.id }
         check(old == null || file.newerThan(old.file)) { "This version is already installed." }
-        val extras = sidecars.filter { pak.part(it).exists() }.associate {
-            validateName(name.substringBeforeLast('.') + ".$it") to pak.part(it).digest()
+        val primaryExt = validateName(name).substringAfterLast('.').lowercase()
+        val extras = modExtensions.filter { it != primaryExt && pak.part(it, primaryExt).exists() }.associate {
+            validateName(name.substringBeforeLast('.') + ".$it") to pak.part(it, primaryExt).digest()
         }
-        check(extras.isEmpty() || extras.size == 2)
         // Downloads may finish after the user has returned to the game. Keep the files private
         // until they explicitly enable the mod when the game is closed.
         val inUse = profile.character.isNotBlank() && all.any { it.enabled && it.character == profile.character }
         val enable = old?.enabled ?: (autoEnable && !inUse && !game.isRunning())
         if (old?.enabled == true) check(!game.isRunning()) { CLOSE_GAME }
         val item = Installed(profile.mod, file, validateName(name), pak.digest(), enable,
-            companions = extras, experimental = profile.experimental, character = profile.character)
+            companions = extras, experimental = profile.experimental, character = profile.character,
+            category = if (profile.character.isNotBlank()) "Skins" else profile.category,
+            installedAt = old?.installedAt ?: System.currentTimeMillis())
         checkCharacter(all, item)
         check(old?.conflict != true && (old == null || old.hashes.keys == item.hashes.keys)) {
             "The mod’s file set changed. Review and remove the old version before installing."
         }
-        check(all.none { it.mod.id != profile.mod.id && it.name.equals(name, true) }) {
+        val itemNames = item.hashes.keys.map { it.lowercase() }.toSet()
+        check(all.none { other -> other.mod.id != profile.mod.id && other.hashes.keys.any { it.lowercase() in itemNames } }) {
             "Another mod already manages this file."
         }
         item.hashes.forEach { (filename, hash) ->
-            val source = pak.part(filename.substringAfterLast('.').lowercase())
+            val source = pak.part(filename.substringAfterLast('.').lowercase(), primaryExt)
             val payload = item.payload(hash)
             if (payload.exists() && payload.digest() == hash) source.delete()
             else check(source.renameTo(payload)) { "Could not save the mod to the library." }
@@ -193,6 +290,8 @@ class Library(private val root: File) {
             apply(game, item, next)
         }
         if (remove) {
+            val state = profiles()
+            state.copy(sets = state.sets.mapValues { it.value - item.mod.id }).save(root)
             check(File(item.dir(), "current").delete()) { "Cannot remove the library entry." }
             item.hashes.values.forEach { item.payload(it).delete() }
             item.dir().delete()

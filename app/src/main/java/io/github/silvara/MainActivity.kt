@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -80,28 +79,28 @@ fun Context.browse(url: String) {
 }
 
 private val night = darkColorScheme(
-    primary = Color(0xFF87E5D6), onPrimary = Color(0xFF003732),
-    primaryContainer = Color(0xFF164C48), onPrimaryContainer = Color(0xFFB2F5E9),
-    secondary = Color(0xFFB0CECA), secondaryContainer = Color(0xFF254641),
-    onSecondaryContainer = Color(0xFFA9EEE3), tertiary = Color(0xFFFFD69A),
-    background = Color(0xFF0D1518), onBackground = Color(0xFFE7F0F1),
-    surface = Color(0xFF0D1518), onSurface = Color(0xFFE7F0F1),
-    surfaceVariant = Color(0xFF29393C), onSurfaceVariant = Color(0xFFAFC2C5),
-    surfaceContainer = Color(0xFF172326), surfaceContainerLow = Color(0xFF132023),
-    surfaceContainerHigh = Color(0xFF1D2C2F), surfaceContainerHighest = Color(0xFF29393C),
-    outline = Color(0xFF849C9C), outlineVariant = Color(0xFF364749)
+    primary = Color(0xFFC6BAFF), onPrimary = Color(0xFF241956),
+    primaryContainer = Color(0xFF483A82), onPrimaryContainer = Color(0xFFE8E0FF),
+    secondary = Color(0xFFC7C2DC), secondaryContainer = Color(0xFF3A3268),
+    onSecondaryContainer = Color(0xFFEBE6FF), tertiary = Color(0xFFFFD69A),
+    background = Color(0xFF12131A), onBackground = Color(0xFFF1EFFA),
+    surface = Color(0xFF12131A), onSurface = Color(0xFFF1EFFA),
+    surfaceVariant = Color(0xFF2F3042), onSurfaceVariant = Color(0xFFB4B1CA),
+    surfaceContainer = Color(0xFF1C1D27), surfaceContainerLow = Color(0xFF181922),
+    surfaceContainerHigh = Color(0xFF222330), surfaceContainerHighest = Color(0xFF2F3042),
+    outline = Color(0xFF9390A8), outlineVariant = Color(0xFF393A4D)
 )
 private val day = lightColorScheme(
-    primary = Color(0xFF006B60), onPrimary = Color.White,
-    primaryContainer = Color(0xFFABF4E6), onPrimaryContainer = Color(0xFF003931),
-    secondary = Color(0xFF415F5B), secondaryContainer = Color(0xFFC6EBE5),
-    onSecondaryContainer = Color(0xFF00453D), tertiary = Color(0xFF795520),
-    background = Color(0xFFF5FAFA), onBackground = Color(0xFF102021),
-    surface = Color(0xFFF5FAFA), onSurface = Color(0xFF102021),
-    surfaceVariant = Color(0xFFDCEAE8), onSurfaceVariant = Color(0xFF475D5B),
-    surfaceContainer = Color(0xFFE7F1EF), surfaceContainerLow = Color(0xFFEDF6F5),
-    surfaceContainerHigh = Color(0xFFE2EEED), surfaceContainerHighest = Color(0xFFD7E6E5),
-    outline = Color(0xFF6A8280), outlineVariant = Color(0xFFBDD0CD)
+    primary = Color(0xFF6048A5), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE8DEFF), onPrimaryContainer = Color(0xFF20104C),
+    secondary = Color(0xFF5D5871), secondaryContainer = Color(0xFFE5DEFF),
+    onSecondaryContainer = Color(0xFF241956), tertiary = Color(0xFF795520),
+    background = Color(0xFFFAF8FF), onBackground = Color(0xFF1C1928),
+    surface = Color(0xFFFAF8FF), onSurface = Color(0xFF1C1928),
+    surfaceVariant = Color(0xFFE9E5F2), onSurfaceVariant = Color(0xFF494557),
+    surfaceContainer = Color(0xFFEEEAF7), surfaceContainerLow = Color(0xFFF5F2FC),
+    surfaceContainerHigh = Color(0xFFE9E4F3), surfaceContainerHighest = Color(0xFFE2DEEE),
+    outline = Color(0xFF797488), outlineVariant = Color(0xFFC9C4D7)
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -110,23 +109,21 @@ private fun Silvara(m: Manager) {
     val context = LocalContext.current
     val snack = remember { SnackbarHostState() }
     var setup by rememberSaveable { mutableStateOf(false) }
-    var settings by rememberSaveable { mutableStateOf(false) }
     val showSetup = m.onboarding || setup
-    val mainPage = !showSetup && !settings
+    val mainPage = !showSetup && m.page != Page.Updates
     val keyboardOpen = WindowInsets.isImeVisible
-    val pages = Page.entries
+    val pages = listOf(Page.Mods, Page.Browse, Page.Settings)
     val pageStates = rememberSaveableStateHolder()
-    val icons = listOf(Icons.Outlined.Widgets, Icons.Outlined.Explore, Icons.Outlined.SystemUpdateAlt)
+    val icons = listOf(Icons.Outlined.Widgets, Icons.Outlined.Explore, Icons.Outlined.Settings)
     val density = LocalDensity.current
     val width = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val wide = width >= 680.dp
     val compact = width < 350.dp * density.fontScale.coerceAtLeast(1f)
-    val iconOnly = mainPage && width < 240.dp * density.fontScale
-    BackHandler(enabled = !m.onboarding && (setup || settings || m.page != Page.Library)) {
+    BackHandler(enabled = !m.onboarding && (setup || m.page != Page.Mods)) {
         when {
             setup -> setup = false
-            settings -> settings = false
-            else -> m.page = Page.Library
+            m.page == Page.Updates -> m.page = Page.Settings
+            else -> m.page = Page.Mods
         }
     }
     LaunchedEffect(m.message) {
@@ -167,38 +164,16 @@ private fun Silvara(m: Manager) {
         Scaffold(
             snackbarHost = { SnackbarHost(snack) },
             topBar = {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = if (compact) 12.dp else 20.dp)
-                    .heightIn(min = 72.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        if (!mainPage || !compact || iconOnly) {
-                            Image(painterResource(R.drawable.emblem), if (iconOnly) "Silvara" else null,
-                                Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF103338)).scale(1.29f))
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        if (!iconOnly) Text("Silvara", fontSize = if (compact) 22.sp else 25.sp,
-                            fontWeight = FontWeight.SemiBold, letterSpacing = (-0.7).sp, maxLines = 1)
-                    }
-                    if (mainPage) {
-                        FilledTonalButton(onClick = connect, modifier = Modifier.widthIn(max = (width - 125.dp).coerceAtLeast(100.dp)),
-                            contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 14.dp, vertical = 6.dp)) {
-                            Icon(when {
-                                m.probing -> Icons.Outlined.Refresh
-                                m.ready -> Icons.Outlined.CheckCircle
-                                else -> Icons.Outlined.ErrorOutline
-                            },
-                                null, Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (m.probing) "Checking…" else m.access.label)
-                        }
-                        IconButton(onClick = { settings = true }) {
-                            Icon(Icons.Outlined.Settings, "Settings")
-                        }
-                    } else if (!m.onboarding) IconButton(onClick = {
-                        if (showSetup) dismiss() else settings = false
-                    }) {
-                        Icon(Icons.Outlined.Close, if (showSetup) "Close setup" else "Close settings")
-                    }
+                if (mainPage) Spacer(Modifier.statusBarsPadding().height(8.dp))
+                else Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp)
+                    .heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.emblem), null, Modifier.size(36.dp).clip(CircleShape)
+                        .background(colors.secondaryContainer).scale(1.25f))
+                    Text("Silvara", Modifier.weight(1f).padding(start = 10.dp),
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (!m.onboarding) IconButton(onClick = {
+                        if (showSetup) dismiss() else m.page = Page.Settings
+                    }) { Icon(Icons.Outlined.Close, "Close") }
                 }
             },
             bottomBar = {
@@ -227,19 +202,18 @@ private fun Silvara(m: Manager) {
                     }
                     val pageKey = when {
                         showSetup -> "Setup"
-                        settings -> "Settings"
                         else -> m.page.name
                     }
                     pageStates.SaveableStateProvider(pageKey) {
                         when {
-                            mainPage && m.page == Page.Library -> LibraryPage(m, connect, keyboardOpen, compact)
-                            mainPage && m.page == Page.Catalog -> CatalogPage(m)
+                            mainPage && m.page == Page.Mods -> LibraryPage(m, connect, keyboardOpen, compact)
+                            mainPage && m.page == Page.Browse -> CatalogPage(m)
                             else -> Column(Modifier.widthIn(max = 740.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                                 .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 30.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 when {
                                     showSetup -> Setup(m, dismiss)
-                                    settings -> SettingsPage(m, connect)
+                                    m.page == Page.Settings -> SettingsPage(m, connect)
                                     else -> Updates(m)
                                 }
                             }
@@ -256,18 +230,17 @@ private fun Silvara(m: Manager) {
                 confirmButton = { TextButton(onClick = {
                     m.problem = null
                     if (reason == CLOSE_GAME) {
-                        settings = false
                         setup = false
                         m.showGameControls()
                     }
-                }) { Text(if (reason == CLOSE_GAME) "Go to library" else "OK") } })
+                }) { Text(if (reason == CLOSE_GAME) "Go to Mods" else "OK") } })
         }
     }
 }
 
 @Composable
 private fun NavIcon(page: Page, icon: androidx.compose.ui.graphics.vector.ImageVector, count: Int) {
-    BadgedBox(badge = { if (page == Page.Updates && count > 0) Badge { Text(count.toString()) } }) {
+    BadgedBox(badge = { if (page == Page.Settings && count > 0) Badge { Text(count.toString()) } }) {
         Icon(icon, null)
     }
 }

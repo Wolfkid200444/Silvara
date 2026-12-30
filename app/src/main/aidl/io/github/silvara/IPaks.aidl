@@ -9,4 +9,5 @@ interface IPaks {
     String remove(String name, String expected) = 4;
     boolean isRunning() = 5;
     String stopGame() = 6;
+    String managed() = 7;
 }

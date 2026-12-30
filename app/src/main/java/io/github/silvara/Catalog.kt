@@ -14,7 +14,30 @@ const val GB = "https://gamebanana.com"
 const val SHIZUKU = "moe.shizuku.privileged.api"
 
 data class Mod(val id: Int, val title: String, val author: String, val image: String) {
+    val local get() = id < 0
     val url get() = "$GB/mods/$id"
+}
+
+object VerifiedMods {
+    private val entries: Map<Int, Set<Pair<Int, String>>> by lazy {
+        val text = VerifiedMods::class.java.classLoader
+            ?.getResourceAsStream("verified-mods.json")
+            ?.bufferedReader()
+            ?.use { it.readText() }
+            ?: return@lazy emptyMap()
+        JSONArray(text).objects().associate { entry ->
+            val modId = entry.getInt("modId")
+            val files = entry.optJSONArray("files").objects().map { f ->
+                f.getInt("id") to f.getString("md5").lowercase()
+            }.toSet()
+            modId to files
+        }
+    }
+
+    val modIds: Set<Int> get() = entries.keys
+
+    fun isVerified(modId: Int, fileId: Int, md5: String): Boolean =
+        entries[modId]?.contains(fileId to md5.lowercase()) == true
 }
 
 data class Download(val id: Int, val name: String, val version: String, val added: Long,
@@ -24,19 +47,17 @@ data class Download(val id: Int, val name: String, val version: String, val adde
         version.firstOrNull()?.isDigit() == true -> "v$version"
         else -> version
     }
-    // Compatibility reports in MODLOG.md apply to a specific archive, not every future upload.
-    fun confirmedOnAndroid(modId: Int) = when (modId) {
-        ASHLEY_ID -> id == 1940180 && md5 == "e782e866a6a770787cb446cc5fa96ab8"
-        MAP_ID -> id == 1952279 && md5 == "9a879fa33c0ba45cfc312539601c5410"
-        else -> false
-    }
+
+    fun confirmedOnAndroid(modId: Int) = VerifiedMods.isVerified(modId, id, md5)
 
     fun newerThan(old: Download) = id != old.id && (added > old.added || added == old.added && id > old.id)
 }
 
 data class Profile(val mod: Mod, val download: Download?, val summary: String, val reason: String,
                    val experimental: Boolean = false, val character: String = "",
-                   val previews: List<String> = emptyList())
+                   val previews: List<String> = emptyList(),
+                   val category: String = "Other", val variants: List<Download> = emptyList(),
+                   val likes: Int = 0, val downloads: Int = 0, val views: Int = 0)
 
 fun JSONArray?.objects() = (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
 
@@ -74,28 +95,28 @@ fun parseProfile(id: Int, json: JSONObject, skinIds: Set<Int> = emptySet()): Pro
         val name = it.text("_sFile")
         val label = name + " " + it.text("_sDescription")
         !it.optBoolean("_bIsArchived") &&
-            !desktopLabel.containsMatchIn(label) && name.substringAfterLast('.').lowercase() in setOf("pak", "zip")
+            !desktopLabel.containsMatchIn(label) && name.substringAfterLast('.').lowercase() in setOf("pak", "ucas", "utoc", "zip", "7z")
     }
     val mobile = supported.filter { androidLabel.containsMatchIn(it.text("_sFile") + " " + it.text("_sDescription")) }
-    val unlabeledSkin = character.isNotBlank() && mobile.isEmpty()
-    val candidates = if (unlabeledSkin) supported.filterNot {
-        Regex("aurora|silverium|3dmigoto|xxmi|ue4ss", RegexOption.IGNORE_CASE)
+    val unlabeled = mobile.isEmpty()
+    val candidates = if (unlabeled) supported.filterNot {
+        Regex("silverium|3dmigoto|xxmi|ue4ss|reshade", RegexOption.IGNORE_CASE)
             .containsMatchIn(it.text("_sFile") + " " + it.text("_sDescription"))
     } else mobile
-    val file = candidates.singleOrNull()?.takeIf {
+    val variants = candidates.filter {
         it.text("_sAvResult") == "clean" && it.text("_sAnalysisResult") == "ok" &&
             it.optLong("_nFilesize") in 1..MAX_BYTES && it.optInt("_idRow") > 0 &&
             it.text("_sMd5Checksum").matches(Regex("[a-fA-F0-9]{32}"))
-    }?.let {
+    }.map {
         Download(it.getInt("_idRow"), it.text("_sFile"),
             it.text("_sVersion").ifEmpty { json.text("_sVersion") }.ifEmpty { "#${it.getInt("_idRow")}" },
             it.getLong("_tsDateAdded"), it.getLong("_nFilesize"), it.text("_sMd5Checksum").lowercase())
     }
+    val file = variants.singleOrNull()
     val reason = when {
-        unlabeledSkin && candidates.isEmpty() -> "No standalone skin ZIP or PAK found. Desktop loaders are unsupported."
-        candidates.isEmpty() -> "No Android ZIP or PAK is labeled by the author."
-        candidates.size > 1 -> "Multiple file variants found. Check the author’s instructions."
-        file == null -> "This file needs a clean scan, a checksum and a size under 256 MB."
+        candidates.isEmpty() -> "No standalone mod ZIP, 7Z, PAK, UTOC or UCAS found. Desktop loaders are unsupported."
+        variants.size > 1 -> "Select a file to install."
+        file == null -> "This file needs a clean scan, a checksum and a size under 512 MB."
         else -> ""
     }
     val html = json.text("_sText")
@@ -105,8 +126,10 @@ fun parseProfile(id: Int, json: JSONObject, skinIds: Set<Int> = emptySet()): Pro
         .map { it.text("_sFile530").ifBlank { it.text("_sFile") } }
         .filter { it.matches(Regex("[a-zA-Z0-9_.-]+")) }
         .take(15).map { "https://images.gamebanana.com/img/ss/mods/$it" }
-    val experimental = unlabeledSkin && file?.confirmedOnAndroid(id) != true
-    return Profile(mod, file, summary, reason, experimental, character, previews)
+    val experimental = unlabeled && file?.confirmedOnAndroid(id) != true
+    return Profile(mod, file, summary, reason, experimental, character, previews,
+        if (character.isNotBlank()) "Skins" else category?.text("_sName").orEmpty().ifBlank { "Other" },
+        variants, json.optInt("_nLikeCount"), json.optInt("_nDownloadCount"), json.optInt("_nViewCount"))
 }
 
 data class Release(val version: String, val code: Int, val url: String, val sha: String, val size: Long)

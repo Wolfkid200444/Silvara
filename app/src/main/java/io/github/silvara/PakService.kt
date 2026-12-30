@@ -1,12 +1,44 @@
 package io.github.silvara
 
 import android.os.ParcelFileDescriptor
+import org.json.JSONObject
 import java.io.File
 import kotlin.system.exitProcess
 
 /** Shizuku user service. Its entire write surface is flat Unreal mod files in Saved/Paks. */
 class PakService : IPaks.Stub() {
     private val dir = File("/storage/emulated/0/$PAK_PATH")
+    private val manifestFile = File(dir, ".silvara.json")
+
+    private fun readManifest(): MutableMap<String, String> {
+        if (!manifestFile.isFile) return linkedMapOf()
+        return runCatching {
+            val files = JSONObject(manifestFile.readText()).optJSONObject("files") ?: return@runCatching linkedMapOf()
+            linkedMapOf<String, String>().apply {
+                files.keys().forEach { key ->
+                    val sha = files.optString(key)
+                    if (runCatching { validateName(key) }.isSuccess && sha.matches(Regex("[0-9a-f]{64}"))) {
+                        put(key, sha)
+                    }
+                }
+            }
+        }.getOrDefault(linkedMapOf())
+    }
+
+    private fun writeManifest(entries: Map<String, String>) {
+        if (entries.isEmpty()) {
+            manifestFile.delete()
+            return
+        }
+        val stage = File.createTempFile(".silvara-manifest-", ".tmp", dir)
+        try {
+            val payload = JSONObject().put("files", JSONObject(entries)).toString().toByteArray()
+            stage.outputStream().use { it.write(payload); it.fd.sync() }
+            stage.renameTo(manifestFile)
+        } finally {
+            stage.delete()
+        }
+    }
 
     override fun destroy() = exitProcess(0)
 
@@ -69,6 +101,11 @@ class PakService : IPaks.Stub() {
 
     override fun probe() = result { checkFolder(); "" }
     override fun hash(name: String) = result { current(target(name)) }
+    @Synchronized
+    override fun managed() = result {
+        checkFolder()
+        JSONObject().put("files", JSONObject(readManifest())).toString()
+    }
 
     @Synchronized
     override fun put(name: String, expected: String, digest: String, source: ParcelFileDescriptor) = result {
@@ -84,6 +121,7 @@ class PakService : IPaks.Stub() {
                 check(stage.digest() == digest) { "PAK verification failed." }
                 checkChange(file, expected)
                 check(stage.renameTo(file)) { "Android could not activate the PAK." }
+                writeManifest(readManifest().apply { put(file.name, digest) })
             } finally {
                 stage.delete()
             }
@@ -97,6 +135,7 @@ class PakService : IPaks.Stub() {
         require(expected.isNotEmpty())
         checkChange(file, expected)
         check(file.delete()) { "Android could not remove the PAK." }
+        writeManifest(readManifest().apply { remove(file.name) })
         ""
     }
 }

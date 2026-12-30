@@ -7,7 +7,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import android.text.format.Formatter
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,8 +29,8 @@ data class AppOptions(
     val autoCheck: Boolean = true,
     val autoEnable: Boolean = true,
     val confirmToggle: Boolean = false,
-    val libraryGrid: Boolean = false,
-    val catalogGrid: Boolean = true
+    val libraryGrid: Boolean = true,
+    val catalogGrid: Boolean = false
 ) {
     fun save(prefs: SharedPreferences) = prefs.edit {
         putString("theme", theme.name)
@@ -71,7 +76,61 @@ private fun Option(title: String, note: String, value: Boolean, change: (Boolean
 fun SettingsPage(m: Manager, connect: () -> Unit) {
     val opt = m.options
     val context = LocalContext.current
-    Heading("Settings")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Heading("Settings") }
+        Caption("Silvara v${BuildConfig.VERSION_NAME}")
+    }
+    Text("Android access", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+    Panel {
+        Status(Icons.Outlined.Shield, "Shizuku service",
+            "${m.access.serviceInfo} · ${m.access.permissionInfo}", m.ready)
+        FilledTonalButton(onClick = connect, modifier = Modifier.fillMaxWidth()) {
+            Text(if (m.ready) "Manage access" else m.access.label)
+        }
+    }
+    Text("Storage & game files", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+    Panel {
+        val storage by produceState<Triple<Long, Long, Long>?>(null, m.mods) {
+            value = withContext(Dispatchers.IO) {
+                val root = context.filesDir
+                val mods = root.resolve("mods").walkTopDown().filter { it.isFile && it.extension == "pak" }.sumOf { it.length() }
+                val stats = android.os.StatFs(root.path)
+                Triple(stats.totalBytes, stats.availableBytes, mods)
+            }
+        }
+        storage?.let { (total, free, mods) ->
+            fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${size(total - free)} used", style = MaterialTheme.typography.labelLarge)
+                Text("${size(free)} free", style = MaterialTheme.typography.labelLarge)
+            }
+            LinearProgressIndicator(progress = { 1f - free.toFloat() / total.coerceAtLeast(1) },
+                modifier = Modifier.fillMaxWidth().height(9.dp))
+            Hint("Private mod files  ·  ${size(mods)}")
+        }
+        HorizontalDivider()
+        Status(Icons.Outlined.FolderOpen, "Silver Palace", m.access.folderInfo(m.gameFound), m.ready)
+        SelectionContainer {
+            Text(PAK_PATH, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        }
+        if (m.orphans.isNotEmpty()) {
+            HorizontalDivider()
+            Status(Icons.Outlined.CleaningServices,
+                "${m.orphans.size} leftover mod ${if (m.orphans.size == 1) "file" else "files"} found",
+                "Left in Silver Palace from an earlier Silvara install.", false)
+            FilledTonalButton(onClick = { if (m.ready) m.cleanOrphans() else connect() },
+                enabled = m.busy == null, modifier = Modifier.fillMaxWidth()) {
+                Text("Clean leftover files")
+            }
+        }
+        OutlinedButton(onClick = { if (m.ready) m.verifyFiles() else connect() },
+            enabled = m.busy == null, modifier = Modifier.fillMaxWidth()) { Text("Verify mod files") }
+    }
+    FilledTonalButton(onClick = { m.page = Page.Updates }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Icon(Icons.Outlined.SystemUpdateAlt, null, Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(if (m.count == 0) "App & mod updates" else "App & mod updates (${m.count})")
+    }
     Panel {
         Text("Appearance", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -100,14 +159,6 @@ fun SettingsPage(m: Manager, connect: () -> Unit) {
         HorizontalDivider()
         Option("Check for updates", "Check Silvara and installed mods automatically on startup and when returning after an hour.", opt.autoCheck) {
             m.configure(opt.copy(autoCheck = it))
-        }
-    }
-    Panel {
-        Text("Connection", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        OutlinedButton(onClick = connect, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.Shield, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Check Shizuku")
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,

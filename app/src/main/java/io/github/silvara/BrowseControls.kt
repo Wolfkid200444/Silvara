@@ -8,7 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.*
@@ -28,19 +29,19 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 @Composable
-fun BrowseGrid(grid: Boolean, state: LazyGridState, content: LazyGridScope.() -> Unit) {
+fun BrowseGrid(grid: Boolean, state: LazyGridState, launch: Boolean = false, content: LazyGridScope.() -> Unit) {
     val scope = rememberCoroutineScope()
     val awayFromTop by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 4 } }
     Box(Modifier.widthIn(max = 920.dp).fillMaxSize()) {
         val minCell = 138.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         LazyVerticalGrid(columns = if (grid) GridCells.Adaptive(minCell) else GridCells.Fixed(1),
             state = state, modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 72.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (launch) 104.dp else 72.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
         if (awayFromTop) SmallFloatingActionButton(
             onClick = { scope.launch { state.animateScrollToItem(0) } },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            modifier = Modifier.align(if (launch) Alignment.BottomStart else Alignment.BottomEnd).padding(16.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             shape = CircleShape
         ) { Icon(Icons.Outlined.ArrowUpward, "Back to top") }
@@ -52,46 +53,118 @@ fun LazyGridScope.fullRow(key: String, body: @Composable () -> Unit) {
 }
 
 @Composable
-fun <T> BrowseBar(title: String, sorts: List<T>, selected: T, label: (T) -> String, sort: (T) -> Unit,
-                  grid: Boolean, toggleGrid: () -> Unit, action: @Composable () -> Unit) {
-    var sorting by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Heading(title) }
-        action()
-        Box {
-            IconButton(onClick = { sorting = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "Sort by ${label(selected)}") }
-            DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
-                sorts.forEach { value ->
-                    DropdownMenuItem(text = { Text(label(value)) },
-                        trailingIcon = { if (selected == value) Icon(Icons.Outlined.Check, "Selected") },
-                        onClick = { sorting = false; sort(value) })
+fun SearchBarRow(m: Manager, library: Boolean, action: @Composable () -> Unit) {
+    val focus = LocalFocusManager.current
+    var filters by remember { mutableStateOf(false) }
+    val local = m.libraryQuery
+    val remote = m.catalogQuery
+    val value = if (library) local.text else remote.text
+    val active = if (library) local != LibraryQuery(text = value) else remote != CatalogQuery(text = value)
+    fun change(text: String) {
+        if (library) m.libraryQuery = local.copy(text = text.take(180))
+        else m.catalogQuery = remote.copy(text = text.take(180))
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextField(value = value, onValueChange = ::change, singleLine = true,
+            placeholder = { Text(if (library) "Search mods…" else "Search GameBanana",
+                maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            modifier = Modifier.weight(1f), shape = CircleShape,
+            colors = TextFieldDefaults.colors(
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (value.isNotEmpty()) IconButton(onClick = { change("") }) {
+                        Icon(Icons.Outlined.Close, "Clear search")
+                    }
+                    FilledTonalButton(onClick = { focus.clearFocus(); filters = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.padding(end = 8.dp)) {
+                        BadgedBox(badge = { if (active) Badge() }) {
+                            Icon(Icons.Outlined.Tune, "Filter and sort", Modifier.size(19.dp))
+                        }
+                        if (library && value.isEmpty() && LocalDensity.current.fontScale <= 1.2f) {
+                            Spacer(Modifier.width(6.dp))
+                            Text("Filter")
+                        }
+                    }
                 }
-            }
-        }
-        IconButton(onClick = toggleGrid) {
-            if (grid) Icon(Icons.AutoMirrored.Outlined.ViewList, "List view") else Icon(Icons.Outlined.GridView, "Grid view")
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+        action()
+    }
+    if (filters) FilterSheet(m, library) { filters = false }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> Choices(title: String, values: List<T>, selected: T, label: (T) -> String, select: (T) -> Unit) {
+    if (values.size < 2) return
+    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        values.forEach { option ->
+            FilterChip(selected = option == selected, onClick = { select(option) },
+                label = { Text(label(option)) })
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QueryField(value: String, placeholder: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
-    val focus = LocalFocusManager.current
-    TextField(value = value, onValueChange = { onChange(it.take(180)) }, singleLine = true,
-        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        modifier = modifier.fillMaxWidth(), shape = CircleShape,
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        leadingIcon = { Icon(Icons.Outlined.Search, "Search") },
-        trailingIcon = {
-            if (value.isNotEmpty()) IconButton(onClick = { onChange("") }) {
-                Icon(Icons.Outlined.Close, "Clear search")
+private fun FilterSheet(m: Manager, library: Boolean, dismiss: () -> Unit) {
+    var local by remember { mutableStateOf(m.libraryQuery) }
+    var remote by remember { mutableStateOf(m.catalogQuery) }
+    val grid = if (library) m.options.libraryGrid else m.options.catalogGrid
+    val characters = if (library) m.mods.map { it.character } else m.listings.map { it.character }
+    val count = if (library) local.select(m.mods, m.favorites, m.updates.keys).size
+        else remote.select(m.listings, m.favorites, m.availability).size
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Heading("Filter & sort") }
+                TextButton(onClick = {
+                    local = LibraryQuery(text = local.text)
+                    remote = CatalogQuery(text = remote.text)
+                }) { Text("Reset all") }
             }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (library) {
+                    Choices("Sort by", LibrarySort.entries, local.sort, { it.label }) { local = local.copy(sort = it) }
+                    Choices("Category", (listOf("") + m.mods.map { it.category }).distinct().sorted(),
+                        local.category, { it.ifBlank { "All" } }) { local = local.copy(category = it) }
+                } else {
+                    Choices("Sort by", CatalogSort.entries, remote.sort, { it.label }) { remote = remote.copy(sort = it) }
+                    Choices("Category", CatalogFilter.entries, remote.filter, { it.label }) {
+                        remote = remote.copy(filter = it)
+                    }
+                }
+                Choices("Character", (listOf("") + characters).distinct().sorted(),
+                    if (library) local.character else remote.character, { it.ifBlank { "All" } }) {
+                    if (library) local = local.copy(character = it) else remote = remote.copy(character = it)
+                }
+                if (library) Choices("Status", LibraryFilter.entries, local.filter,
+                    { it.label }) { local = local.copy(filter = it) }
+                TextButton(onClick = {
+                    m.configure(if (library) m.options.copy(libraryGrid = !grid) else m.options.copy(catalogGrid = !grid))
+                }) {
+                    Icon(if (grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (grid) "Use list view" else "Use grid view")
+                }
+            }
+            Button(onClick = {
+                if (library) m.libraryQuery = local else m.catalogQuery = remote
+                dismiss()
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(if (count == 1) "Show 1 matching mod" else "Show $count matching mods")
+            }
+        }
+    }
 }
 
 @Composable

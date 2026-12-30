@@ -246,4 +246,151 @@ class LibraryTest {
             unpack(File(dir, "1950183.zip"), "mod.zip", temp.newFile())
         }
     }
+
+    @Test fun profilesShareDownloadsAndRestoreSwitchesAcrossRestarts() {
+        val root = temp.newFolder()
+        val store = Library(root)
+        assertEquals(DEFAULT_PROFILE, store.profiles().active)
+        store.install(game, profile, name, payload())
+        val original = store.read(game).single()
+        store.createProfile("No mods")
+        store.change(game, original, false)
+        assertEquals("No mods", Library(root).profiles().active)
+        assertTrue(game.active.isEmpty())
+        store.switchProfile(game, DEFAULT_PROFILE)
+        assertEquals(original, store.verify(game).single())
+        game.running = true
+        assertThrows(IllegalStateException::class.java) { store.switchProfile(game, "No mods") }
+        assertEquals(DEFAULT_PROFILE, store.profiles().active)
+        game.running = false
+        store.switchProfile(game, "No mods")
+        val off = store.read(game).single()
+        assertFalse(off.enabled)
+        store.install(game, update, name, payload(2))
+        assertEquals(original.installedAt, store.read(game).single().installedAt)
+        store.change(game, store.read(game).single(), true)
+        assertTrue(store.profiles().sets.values.all { it.isEmpty() })
+    }
+
+    @Test fun failedProfileChangeRestoresPreviousFilesAndProfile() {
+        val remote = Multi()
+        library.install(remote, profile, name, triple())
+        val other = profile.copy(mod = profile.mod.copy(id = 42))
+        library.install(remote, other, "other.pak", payload(), autoEnable = false)
+        library.createProfile("Alternate")
+        library.read(remote).forEach { library.change(remote, it, false) }
+        val before = remote.files.toMap()
+        remote.fail = name
+        assertThrows(IllegalStateException::class.java) { library.switchProfile(remote, DEFAULT_PROFILE) }
+        assertEquals(before, remote.files)
+        assertEquals("Alternate", library.profiles().active)
+        assertFalse(library.profiles().restoring)
+    }
+
+    @Test fun restoresInterruptedProfileSwitchBeforeNextOperation() {
+        val root = temp.newFolder()
+        val store = Library(root)
+        store.install(game, profile, name, payload())
+        val item = store.read(game).single()
+        store.change(game, item, false)
+        Loadouts(sets = mapOf(DEFAULT_PROFILE to setOf(item.mod.id)), restoring = true).save(root)
+        assertEquals(item, Library(root).read(game).single())
+        assertFalse(store.profiles().restoring)
+    }
+
+    @Test fun extractsModJsonAndIoStoreSetsWithoutPak() {
+        val hideUidZip = temp.newFile().apply {
+            ZipOutputStream(outputStream()).use { z ->
+                z.putNextEntry(ZipEntry("global.ucas"))
+                z.write("pc-global-ignored".toByteArray())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("global.utoc"))
+                z.write("-==--==--==--==-pc".toByteArray())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("HideUID_99_P.pak"))
+                z.write(payload().readBytes())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("HideUID_99_P.ucas"))
+                z.write("iostore-data".toByteArray())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("HideUID_99_P.utoc"))
+                z.write("-==--==--==--==-table".toByteArray())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("mod.json"))
+                z.write("""{"name":"Hide UID"}""".toByteArray())
+                z.closeEntry()
+            }
+        }
+        val out1 = temp.newFile()
+        assertEquals("HideUID_99_P.pak", unpack(hideUidZip, "hideuid_55a65.zip", out1))
+        val target = Multi()
+        library.install(target, profile, "HideUID_99_P.pak", out1)
+        assertEquals(setOf("HideUID_99_P.pak", "HideUID_99_P.ucas", "HideUID_99_P.utoc"), target.files.keys)
+
+        val ioStoreOnlyZip = temp.newFile().apply {
+            ZipOutputStream(outputStream()).use { z ->
+                z.putNextEntry(ZipEntry("IoOnly_99_P.ucas"))
+                z.write("iostore-only".toByteArray())
+                z.closeEntry()
+                z.putNextEntry(ZipEntry("IoOnly_99_P.utoc"))
+                z.write("-==--==--==--==-only".toByteArray())
+                z.closeEntry()
+            }
+        }
+        val out2 = temp.newFile()
+        assertEquals("IoOnly_99_P.utoc", unpack(ioStoreOnlyZip, "ioonly.zip", out2))
+        val ioProfile = profile.copy(mod = profile.mod.copy(id = 757630, title = "IoOnly"))
+        library.install(target, ioProfile, "IoOnly_99_P.utoc", out2)
+        assertTrue(setOf("IoOnly_99_P.utoc", "IoOnly_99_P.ucas").all { it in target.files })
+        val saved = library.read(target).single { it.mod.id == 757630 }
+        library.change(target, saved, false)
+        assertFalse("IoOnly_99_P.utoc" in target.files)
+        assertFalse("IoOnly_99_P.ucas" in target.files)
+        library.change(target, library.read(target).single { it.mod.id == 757630 }, true)
+        assertTrue(library.read(target).none { it.mod.id == 757630 })
+    }
+
+    @Test fun detectsAndCleansOrphanedManifestFiles() {
+        val target = object : GameFiles {
+            var running = false
+            val files = mutableMapOf<String, String>()
+            val manifest = mutableMapOf<String, String>()
+            override fun isRunning() = running
+            override fun hash(name: String) = files[name].orEmpty()
+            override fun put(name: String, expected: String, sha: String, source: File) {
+                check(hash(name) == expected && sha == source.digest())
+                files[name] = sha
+                manifest[name] = sha
+            }
+            override fun remove(name: String, expected: String) {
+                check(hash(name) == expected)
+                files.remove(name)
+                manifest.remove(name)
+            }
+            override fun managed() = manifest.toMap()
+        }
+        val firstInstall = Library(temp.newFolder())
+        firstInstall.install(target, profile, name, triple())
+        assertTrue(firstInstall.orphans(target).isEmpty())
+
+        // Simulate reinstalling Silvara (fresh empty private library, same Saved/Paks manifest).
+        val reinstalled = Library(temp.newFolder())
+        assertEquals(3, reinstalled.orphans(target).size)
+        target.running = true
+        assertThrows(IllegalStateException::class.java) { reinstalled.cleanOrphans(target) }
+        target.running = false
+        assertEquals(3, reinstalled.cleanOrphans(target))
+        assertTrue(target.files.isEmpty())
+        assertTrue(reinstalled.orphans(target).isEmpty())
+    }
+
+    @Test fun defaultAndActiveProfilesCannotBeDeleted() {
+        library.createProfile("Evening")
+        assertThrows(IllegalArgumentException::class.java) { library.createProfile("evening") }
+        assertThrows(IllegalArgumentException::class.java) { library.deleteProfile(DEFAULT_PROFILE) }
+        assertThrows(IllegalArgumentException::class.java) { library.deleteProfile("Evening") }
+        library.switchProfile(null, DEFAULT_PROFILE)
+        library.deleteProfile("Evening")
+        assertEquals(Loadouts(), library.profiles())
+    }
 }

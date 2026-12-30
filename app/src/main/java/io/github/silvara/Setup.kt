@@ -96,6 +96,12 @@ fun Setup(m: Manager, dismiss: () -> Unit) {
     if (m.onboarding) {
         Palace("Welcome", "Silver Palace for Android")
         Hint("Silvara uses Shizuku to manage files in the protected game folder without root.")
+        if (!m.ready) FilledTonalButton(onClick = { m.page = Page.Browse; dismiss() },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Outlined.Explore, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Browse without connecting")
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Heading("Shizuku status")
@@ -130,7 +136,7 @@ fun Setup(m: Manager, dismiss: () -> Unit) {
             }
             Access.Ready -> if (m.onboarding) {
                 Button(onClick = dismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                    Text("Open library")
+                    Text("Open Mods")
                     Spacer(Modifier.width(8.dp))
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(19.dp))
                 }
@@ -174,7 +180,6 @@ fun Setup(m: Manager, dismiss: () -> Unit) {
         }
     }
     if (!m.ready) {
-        if (m.onboarding) TextButton(onClick = dismiss) { Text("Browse for now") }
         if (m.access == Access.Permission) TextButton(onClick = { context.launchApp(SHIZUKU, GUIDE) }) {
             Text("Manage authorized apps")
         }

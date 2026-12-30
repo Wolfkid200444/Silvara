@@ -5,8 +5,11 @@ import android.content.ComponentName
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -18,7 +21,7 @@ import rikka.shizuku.Shizuku
 import java.io.File
 import java.io.IOException
 
-enum class Page { Library, Catalog, Updates }
+enum class Page { Mods, Browse, Settings, Updates }
 
 class Manager(private val app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("silvara", 0)
@@ -36,7 +39,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     private var binding = false
     private var bindTimeout: Job? = null
     private var checkId = 0L
-    var checkedAt by mutableStateOf(0L)
+    var checkedAt by mutableLongStateOf(0L)
         private set
     var probing by mutableStateOf(false)
         private set
@@ -55,11 +58,15 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         private set
     var accessError by mutableStateOf("")
     var onboarding by mutableStateOf(!prefs.getBoolean("welcome", false))
-    var page by mutableStateOf(Page.Library)
+    var page by mutableStateOf(Page.Mods)
     var message by mutableStateOf<String?>(null)
     var busy by mutableStateOf<String?>(null)
         private set
     var mods by mutableStateOf(emptyList<Installed>())
+        private set
+    var orphans by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var loadouts by mutableStateOf(Loadouts())
         private set
     var featured by mutableStateOf<Profile?>(null)
     var listings by mutableStateOf(emptyList<Listing>())
@@ -85,7 +92,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     var updates by mutableStateOf(mapOf<Int, Profile>())
     var release by mutableStateOf<Release?>(null)
     var checking by mutableStateOf(false)
-    var lastChecked by mutableStateOf(0L)
+    var lastChecked by mutableLongStateOf(0L)
     var checkError by mutableStateOf("")
     var apk by mutableStateOf<File?>(null)
     val ready get() = access == Access.Ready
@@ -123,8 +130,8 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         Shizuku.addBinderDeadListener(died)
         Shizuku.addRequestPermissionResultListener(permission)
         viewModelScope.launch {
-            runCatching { synchronizedIO { library.read() } }
-                .onSuccess { mods = it }.onFailure { message = explain(it) }
+            runCatching { synchronizedIO { library.read() to library.profiles() } }
+                .onSuccess { (items, sets) -> mods = items; loadouts = sets }.onFailure { message = explain(it) }
             if (options.autoCheck) checkUpdates()
         }
     }
@@ -189,13 +196,19 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
             if (!ready) access = Access.Connecting
             viewModelScope.launch {
                 try {
-                    val (running, items) = synchronizedIO {
+                    val (running, items, leftover) = synchronizedIO {
                         active.probe().checked()
-                        active.isRunning() to if (syncLibrary) library.read(RemoteFiles(active)) else null
+                        val remote = RemoteFiles(active)
+                        Triple(
+                            active.isRunning(),
+                            if (syncLibrary) library.read(remote) else null,
+                            library.orphans(remote)
+                        )
                     }
                     if (request != checkId) return@launch
                     gameRunning = running
                     if (items != null) mods = items
+                    orphans = leftover
                     finishCheck(Access.Ready)
                 } catch (e: Exception) {
                     if (request == checkId) finishCheck(Access.Failed, explain(e))
@@ -262,7 +275,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
             // A listing doesn't identify the current archive. Recheck known reports against the
             // live file metadata, and leave other entries unverified until their details are opened.
             availability = emptyMap()
-            val reports = listOf(ASHLEY_ID, MAP_ID).map { id ->
+            val reports = VerifiedMods.modIds.map { id ->
                 launch {
                     try {
                         rememberCompatibility(withContext(Dispatchers.IO) { Network.profile(id) })
@@ -299,12 +312,12 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     fun showInLibrary(id: Int) {
         libraryQuery = LibraryQuery(sort = libraryQuery.sort)
         focusMod = id
-        page = Page.Library
+        page = Page.Mods
     }
 
     fun showGameControls() {
         focusMod = 0
-        page = Page.Library
+        page = Page.Mods
     }
 
     fun openId(id: Int) {
@@ -317,6 +330,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         selected = mod
         detailError = ""
         detail = null
+        if (mod.local) return
         detailTask = viewModelScope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) { Network.profile(mod.id) }
@@ -335,7 +349,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         if (checking) return
         checking = true
         checkError = ""
-        val items = mods
+        val items = mods.filterNot { it.mod.local }
         viewModelScope.launch {
             val appCheck = async(Dispatchers.IO) { runCatching { Network.release() } }
             val checks = items.map { item ->
@@ -349,8 +363,13 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
                 val profile = result.getOrNull()
                 if (profile != null) rememberCompatibility(profile)
                 if (profile != null && item.mod.id == MAP_ID) featured = profile
-                if (profile?.download == null) issues.add(item.mod.title)
-                else if (profile.download.newerThan(item.file)) newer[item.mod.id] = profile
+                when {
+                    profile == null -> issues.add(item.mod.title)
+                    profile.download != null -> if (profile.download.newerThan(item.file)) newer[item.mod.id] = profile
+                    profile.variants.isEmpty() -> issues.add(item.mod.title)
+                    // An alternate file is not necessarily a newer version of the installed variant.
+                    else -> Unit
+                }
             }
             updates = newer
             if (issues.isNotEmpty()) checkError = "Couldn’t check ${issues.joinToString()}. Try again later."
@@ -378,6 +397,72 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     private fun game(): GameFiles {
         check(ready && service != null) { "Connect Shizuku first." }
         return RemoteFiles(requireNotNull(service))
+    }
+
+    private fun editProfiles(label: String, action: (GameFiles?) -> Unit) = work(label) {
+        val remote = if (ready) game() else null
+        val (items, sets) = synchronizedIO {
+            action(remote)
+            library.read(remote) to library.profiles()
+        }
+        mods = items
+        loadouts = sets
+        libraryQuery = LibraryQuery(sort = libraryQuery.sort)
+    }
+
+    fun createProfile(name: String) = editProfiles("Creating profile") { library.createProfile(name) }
+    fun deleteProfile(name: String) = editProfiles("Deleting profile") { library.deleteProfile(name) }
+    fun switchProfile(name: String) = editProfiles("Applying $name") { library.switchProfile(it, name) }
+
+    fun verifyFiles() = work("Checking mod files") {
+        val remote = game()
+        val (items, leftover) = synchronizedIO { library.verify(remote) to library.orphans(remote) }
+        mods = items
+        orphans = leftover
+        message = "Verified ${mods.size} mods and their game files."
+    }
+
+    fun cleanOrphans() = work("Cleaning leftover files") {
+        val remote = game()
+        val removed = synchronizedIO { library.cleanOrphans(remote) }
+        orphans = synchronizedIO { library.orphans(remote) }
+        message = if (removed == 0) "No leftover mod files found."
+            else "Removed $removed leftover mod ${if (removed == 1) "file" else "files"} from Silver Palace."
+    }
+
+    fun importMod(uri: Uri) = work("Importing mod") {
+        val remote = game()
+        val id = generateSequence { kotlin.random.Random.nextInt(Int.MIN_VALUE, 0) }
+            .first { candidate -> mods.none { it.mod.id == candidate } }
+        val pak = File.createTempFile("import", ".part", app.filesDir)
+        try {
+            mods = synchronizedIO {
+                val resolver = app.contentResolver
+                val filename = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }.orEmpty()
+                require(filename.substringAfterLast('.').lowercase() in listOf("zip", "7z", "pak", "ucas", "utoc")) {
+                    "Choose a ZIP, 7Z, PAK, UTOC or UCAS file."
+                }
+                val source = File.createTempFile("local", ".part", app.cacheDir)
+                try {
+                    requireNotNull(resolver.openInputStream(uri)).use { input ->
+                        source.outputStream().use { input.transferBounded(it, MAX_BYTES) }
+                    }
+                    val name = unpack(source, filename, pak)
+                    val mod = Mod(id, name.substringBeforeLast('.'), "Local file", "")
+                    val file = Download(id, filename, "Local", System.currentTimeMillis() / 1000,
+                        source.length(), source.digest("MD5"))
+                    library.install(remote, Profile(mod, file, "", "", category = "Local"), name, pak, false)
+                    library.read(remote)
+                } finally {
+                    source.delete()
+                }
+            }
+            showInLibrary(id)
+            message = "Imported into ${loadouts.active}. Enable only files you trust."
+        } finally {
+            pak.removeParts()
+        }
     }
 
     fun install(profile: Profile) {
@@ -426,6 +511,7 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
                 library.read(remote)
             }
             if (remove) {
+                loadouts = synchronizedIO { library.profiles() }
                 updates = updates - item.mod.id
                 message = "${item.mod.title} removed"
             }

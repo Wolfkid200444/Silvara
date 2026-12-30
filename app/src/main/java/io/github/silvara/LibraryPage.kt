@@ -10,12 +10,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -37,37 +39,22 @@ fun Cover(mod: Mod, modifier: Modifier) {
 }
 
 @Composable
-private fun GamePanel(m: Manager, connect: () -> Unit) {
+private fun LaunchControls(m: Manager, connect: () -> Unit) {
     val context = LocalContext.current
-    val active = m.mods.count { it.enabled }
-    val count = m.mods.size
     val running = m.ready && m.gameRunning
     var stopPrompt by remember { mutableStateOf(false) }
-    val loadout = when {
-        !m.ready -> "Folder access needed"
-        count == 0 -> "No mods installed"
-        count == 1 -> if (active == 1) "1 mod enabled" else "1 mod disabled"
-        else -> "$active of $count mods enabled"
-    }
-    Palace("Silver Palace", if (running) "Game running · $active enabled" else loadout) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                if (!m.ready) connect()
-                else context.launchApp(GAME, "https://play.google.com/store/apps/details?id=$GAME")
-            }, enabled = m.busy == null, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                Icon(if (m.ready) Icons.Outlined.PlayArrow else Icons.Outlined.Link, null, Modifier.size(19.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(when { !m.ready -> "Connect"; running -> "Return to game"; else -> "Launch game" })
-            }
-            if (running) OutlinedButton(onClick = { stopPrompt = true }, enabled = m.busy == null,
-                modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Stop game")
-            }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (running) SmallFloatingActionButton(onClick = { stopPrompt = true },
+            containerColor = MaterialTheme.colorScheme.errorContainer) {
+            Icon(Icons.Outlined.StopCircle, "Stop game")
         }
+        ExtendedFloatingActionButton(onClick = {
+            if (!m.ready) connect() else if (m.busy == null) {
+                context.launchApp(GAME, "https://play.google.com/store/apps/details?id=$GAME")
+            }
+        }, containerColor = MaterialTheme.colorScheme.primary,
+            icon = { Icon(if (m.ready) Icons.Outlined.PlayArrow else Icons.Outlined.Link, null) },
+            text = { Text(when { !m.ready -> "Connect"; running -> "Return"; else -> "Launch" }) })
     }
     if (stopPrompt) AlertDialog(onDismissRequest = { stopPrompt = false },
         title = { Text("Stop Silver Palace?") },
@@ -141,91 +128,71 @@ fun LibraryPage(m: Manager, connect: () -> Unit, keyboardOpen: Boolean, compact:
             highlighted = null
         }
     }
-    BrowseGrid(grid, state) {
-        fullRow("library-controls") {
-            Column {
-                if (!keyboardOpen) {
-                    GamePanel(m, connect)
-                    Spacer(Modifier.height(10.dp))
-                }
-                if (m.mods.isNotEmpty()) LibraryControls(m, compact)
-            }
-        }
-        if (m.mods.isEmpty()) {
-            fullRow("get-started") {
-                EmptyResults(Icons.Outlined.Widgets, "Your library is empty",
-                    "Find a mod in the catalog. Downloaded mods stay here even when switched off.",
-                    "Browse catalog") { m.page = Page.Catalog }
-            }
-            fullRow("featured") { Featured(m) }
-        } else if (results.isEmpty()) {
-            fullRow("empty") {
-                when {
-                    query.filter == LibraryFilter.Updates && m.updates.isEmpty() -> {
-                        EmptyResults(Icons.Outlined.SystemUpdateAlt, "No updates listed",
-                            "Check your installed mods for new downloads.", "Go to updates") { m.page = Page.Updates }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) m.importMod(uri)
+    }
+    Box(Modifier.widthIn(max = 920.dp).fillMaxSize()) {
+        BrowseGrid(grid, state, launch = true) {
+            fullRow("library-controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SearchBarRow(m, library = true) {
+                        FilledTonalIconButton(onClick = {
+                            focus.clearFocus()
+                            if (m.ready) picker.launch(arrayOf("*/*")) else connect()
+                        }, enabled = m.busy == null) { Icon(Icons.Outlined.Add, "Import ZIP or PAK") }
                     }
-                    else -> EmptyResults(Icons.Outlined.SearchOff, "No matching mods",
-                        "Try another search or show the whole library.", "Clear filters") {
-                        focus.clearFocus()
-                        m.libraryQuery = LibraryQuery(sort = query.sort)
+                    ProfileTabs(m, connect)
+                }
+            }
+            if (m.mods.isEmpty()) {
+                fullRow("get-started") {
+                    Panel {
+                        Text("No mods yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Hint("Browse GameBanana or import a ZIP or PAK with +. Downloads use the active profile.")
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(onClick = { m.page = Page.Browse }) {
+                                Text(if (compact) "Browse" else "Browse GameBanana")
+                            }
+                            if (!m.ready) TextButton(onClick = connect) { Text("Connect") }
+                        }
+                    }
+                }
+                fullRow("featured") { Featured(m) }
+            } else if (results.isEmpty()) {
+                fullRow("empty") {
+                    when {
+                        query.filter == LibraryFilter.Updates && m.updates.isEmpty() -> {
+                            EmptyResults(Icons.Outlined.SystemUpdateAlt, "No updates listed",
+                                "Check your installed mods for new downloads.", "Go to updates") { m.page = Page.Updates }
+                        }
+                        else -> EmptyResults(Icons.Outlined.SearchOff, "No matching mods",
+                            "Try another search or show all mods.", "Clear filters") {
+                            focus.clearFocus()
+                            m.libraryQuery = LibraryQuery(sort = query.sort)
+                        }
+                    }
+                }
+            } else {
+                items(results, key = { it.mod.id }) { item ->
+                    LibraryCard(m, item, grid, compact, highlighted == item.mod.id, connect)
+                }
+                fullRow("library-note") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Icon(Icons.Outlined.Info, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Hint(when {
+                            !m.ready -> "Showing saved status. Reconnect to check installed files."
+                            m.gameRunning -> "New downloads stay off while Silver Palace is running."
+                            else -> "Switch a mod off to keep it in your library without loading it in game."
+                        })
                     }
                 }
             }
-        } else {
-            items(results, key = { it.mod.id }) { item ->
-                LibraryCard(m, item, grid, compact, highlighted == item.mod.id, connect)
-            }
-            fullRow("library-note") {
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Icon(Icons.Outlined.Info, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Hint(when {
-                        !m.ready -> "Showing saved status. Reconnect to check installed files."
-                        m.gameRunning -> "New downloads stay off while Silver Palace is running."
-                        else -> "Switch a mod off to keep it in your library without loading it in game."
-                    })
-                }
-            }
+        }
+        if (!keyboardOpen && m.busy == null && (m.ready || m.mods.isNotEmpty())) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+            LaunchControls(m, connect)
         }
     }
-}
-
-@Composable
-private fun LibraryControls(m: Manager, compact: Boolean) {
-    val grid = m.options.libraryGrid
-    val query = m.libraryQuery
-    var searching by rememberSaveable { mutableStateOf(query.text.isNotEmpty()) }
-    var startTyping by remember { mutableStateOf(false) }
-    val request = remember { FocusRequester() }
-    BrowseBar(if (compact) "Mods" else "My mods", LibrarySort.entries, query.sort, { it.label },
-        { m.libraryQuery = query.copy(sort = it) }, grid, { m.configure(m.options.copy(libraryGrid = !grid)) }) {
-        IconButton(onClick = { m.page = Page.Catalog }) { Icon(Icons.Outlined.Add, "Add mods") }
-        IconButton(onClick = {
-            if (searching) m.libraryQuery = query.copy(text = "") else startTyping = true
-            searching = !searching
-        }) {
-            if (searching) Icon(Icons.Outlined.Close, "Close search")
-            else Icon(Icons.Outlined.Search, "Search library")
-        }
-    }
-    if (searching) {
-        QueryField(query.text, "Search your mods", Modifier.focusRequester(request)) {
-            m.libraryQuery = query.copy(text = it)
-        }
-        LaunchedEffect(startTyping) {
-            if (startTyping) {
-                request.requestFocus()
-                startTyping = false
-            }
-        }
-    }
-    FilterStrip(LibraryFilter.entries, query.filter, {
-        when (it) {
-            LibraryFilter.All -> "All ${m.mods.size}"
-            LibraryFilter.Updates -> "Updates ${m.updates.size}"
-            else -> it.label
-        }
-    }) { m.libraryQuery = query.copy(filter = it) }
 }
 
 @Composable
@@ -257,18 +224,50 @@ private fun LibraryCard(m: Manager, item: Installed, grid: Boolean, compact: Boo
     Surface(onClick = ::open, shape = RoundedCornerShape(20.dp), color = background) {
         Column {
             if (grid) {
-                Box {
-                    Cover(mod, Modifier.fillMaxWidth().aspectRatio(1.48f))
-                    Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) { FavoriteButton(m, mod, overlay = true) }
+                val date = when {
+                    item.installedAt == 0L -> ""
+                    android.text.format.DateUtils.isToday(item.installedAt) -> "Today"
+                    else -> android.text.format.DateUtils.formatDateTime(LocalContext.current, item.installedAt,
+                        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_MONTH or
+                            android.text.format.DateUtils.FORMAT_NO_YEAR)
                 }
-                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    LibraryInfo(m, item, grid)
-                }
-                Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 4.dp, end = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    toggle()
-                    menu()
+                val size = android.text.format.Formatter.formatShortFileSize(LocalContext.current, item.file.size)
+                Box(Modifier.fillMaxWidth().aspectRatio(0.72f)) {
+                    Cover(mod, Modifier.matchParentSize())
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+                        Color(0x800D0B19), Color.Transparent, Color(0xE6090812), Color(0xFA090812)))))
+                    Row(Modifier.fillMaxWidth().padding(start = 9.dp, end = 7.dp, top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xCC181623)) {
+                                Text(item.category, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall, color = Color.White,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        toggle()
+                    }
+                    CompositionLocalProvider(LocalContentColor provides Color.White) {
+                        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 10.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    when {
+                                        item.conflict -> Caption("Conflict", Icons.Outlined.Warning, Color(0xFFFFB4AB))
+                                        mod.id in m.updates -> Caption("Update", Icons.Outlined.SystemUpdateAlt, Color(0xFFFFD69A))
+                                        highlighted -> Caption("Selected", Icons.Outlined.Check, Color.White)
+                                        mod.id in m.favorites -> Icon(Icons.Outlined.Favorite, "Favorite", tint = Color(0xFFFFB3C4))
+                                    }
+                                }
+                                menu()
+                            }
+                            Text(mod.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(item.character, size, date).filter { it.isNotBlank() }.joinToString(" · "),
+                                color = Color(0xFFDBD7EE), style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             } else Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -298,7 +297,7 @@ private fun LibraryCard(m: Manager, item: Installed, grid: Boolean, compact: Boo
             dismissButton = { TextButton(onClick = { togglePrompt = false }) { Text("Cancel") } })
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Remove ${mod.title}?") },
-        text = { Text("This removes its files from Silver Palace and your library. You can download it again from GameBanana.") },
+        text = { Text("This removes the files from Silver Palace and every profile. Keep your own copy of local imports.") },
         confirmButton = { TextButton(onClick = { confirm = false; m.change(item, true) }) { Text("Remove") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }

@@ -124,4 +124,13 @@ class BrowseTest {
         }
         assertEquals(2, requests)
     }
+
+    @Test fun characterCategoryAndStatusCombineWithLocalInstallOrder() {
+        val items = library.mapIndexed { i, mod -> mod.copy(installedAt = i.toLong() + 1) }
+        assertEquals(items.reversed(), LibraryQuery().select(items, saved, emptySet()))
+        val query = LibraryQuery(character = "Cinderella", category = "Skins", filter = LibraryFilter.Disabled)
+        assertEquals(listOf(items.last()), query.select(items, saved, emptySet()))
+        assertTrue(query.copy(category = "Other").select(items, saved, emptySet()).isEmpty())
+        assertEquals(listOf(skin), catalog(filter = CatalogFilter.Favorites, character = "Cinderella"))
+    }
 }

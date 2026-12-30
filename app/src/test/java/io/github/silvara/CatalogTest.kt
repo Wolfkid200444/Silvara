@@ -117,4 +117,37 @@ class CatalogTest {
             assertThrows(Exception::class.java) { parseRelease(json, 1) }
         }
     }
+
+    @Test fun variantsRequireExplicitChoiceAndExcludeUnsafeFiles() {
+        val result = parseProfile(MAP_ID, mod(file(1, "Android"), file(2, "Android"),
+            file(3, "Windows"), file(4, "Android").put("_sAvResult", "pending")))
+        assertNull(result.download)
+        assertEquals(Availability.Variants, result.availability)
+        assertEquals(listOf(1, 2), result.variants.map { it.id })
+    }
+
+    @Test fun allowsUnlabeledNonSkinModsAndIoStoreExtensions() {
+        val uidOnly = file(1937231, "hideuid").put("_sFile", "hideuid_55a65.zip")
+            .put("_sDescription", "Only hides your UID")
+            .put("_sMd5Checksum", "7ae8241c7662296d210aeb15a183a19f")
+        val uidPing = file(1937476, "hideuid_ping").put("_sFile", "hideuid_ping.zip")
+            .put("_sDescription", "Hides the ping label as well.")
+            .put("_sMd5Checksum", "264f0a30c930165a22edba9fc9676cb2")
+        val hideUid = mod(uidOnly, uidPing).put("_idRow", 757630).put("_sName", "Hide UID")
+            .put("_aCategory", JSONObject().put("_idRow", 42897).put("_sName", "Other/Misc"))
+        val parsed = parseProfile(757630, hideUid)
+        assertEquals(Availability.Tested, parsed.availability)
+        assertEquals(listOf(1937231, 1937476), parsed.variants.map { it.id })
+        assertTrue(parsed.variants.all { it.confirmedOnAndroid(757630) })
+
+        val directUtoc = file(1950001, "iostore").put("_sFile", "NoHud_P.utoc")
+            .put("_sDescription", "IoStore table")
+        val single = parseProfile(757630, mod(directUtoc).put("_idRow", 757630))
+        assertEquals(1950001, single.download?.id)
+        assertEquals(Availability.Experimental, single.availability)
+
+        val reshade = file(1950002, "reshade").put("_sFile", "preset_reshade.zip")
+            .put("_sDescription", "ReShade preset")
+        assertEquals(Availability.Unavailable, parseProfile(757630, mod(reshade).put("_idRow", 757630)).availability)
+    }
 }

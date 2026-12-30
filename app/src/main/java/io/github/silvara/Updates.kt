@@ -49,17 +49,19 @@ fun Updates(m: Manager) {
         }
     }
     Text("GameBanana mods", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    val remote = m.mods.filterNot { it.mod.local }
     when {
-        m.mods.isEmpty() -> Panel {
-            Status(Icons.Outlined.Widgets, "No mods installed", "Installed mods will appear here.", false)
+        remote.isEmpty() -> Panel {
+            Status(Icons.Outlined.Widgets, "No mods installed", "GameBanana downloads will appear here.", false)
         }
-        else -> m.mods.forEach { item ->
+        else -> remote.forEach { item ->
             val newer = m.updates[item.mod.id]?.download
             val status = when {
                 newer != null -> "Update · ${item.file.label} → ${newer.label}"
                 m.checking -> "Checking…"
                 m.checkError.contains(item.mod.title) -> "Check failed"
                 m.lastChecked == 0L -> "${item.file.label} · Not checked"
+                m.availability[item.mod.id] == Availability.Variants -> "${item.file.label} · Review variants"
                 else -> "${item.file.label} · Up to date"
             }
             SearchRow(item.mod, status) { m.open(item.mod) }

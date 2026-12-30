@@ -24,14 +24,15 @@ enum class LibraryFilter(val label: String) {
     All("All"), Enabled("Enabled"), Disabled("Disabled"), Favorites("Favorites"), Updates("Updates")
 }
 enum class LibrarySort(val label: String) {
-    Title("Name"), Character("Character"), Active("Enabled first"), Size("Largest download")
+    Newest("Date added"), Title("Name"), Character("Character"), Active("Enabled first"), Size("Largest download")
 }
 
-enum class Availability { Tested, Android, Experimental, Unavailable }
+enum class Availability { Variants, Tested, Android, Experimental, Unavailable }
 
 val Profile.availability get() = when {
+    download?.confirmedOnAndroid(mod.id) == true || variants.any { it.confirmedOnAndroid(mod.id) } -> Availability.Tested
+    download == null && variants.isNotEmpty() -> Availability.Variants
     download == null -> Availability.Unavailable
-    download.confirmedOnAndroid(mod.id) -> Availability.Tested
     experimental -> Availability.Experimental
     else -> Availability.Android
 }
@@ -58,11 +59,12 @@ data class CatalogQuery(val text: String = "", val filter: CatalogFilter = Catal
     fun select(items: List<Listing>, favorites: Set<Int>, availability: Map<Int, Availability>): List<Listing> {
         val search = Search(text)
         val filtered = items.filter {
+            (character.isEmpty() || it.character == character) &&
             search.matches(it.mod, "${it.character} ${it.category}") && when (filter) {
                 CatalogFilter.All -> true
                 CatalogFilter.Tested -> availability[it.mod.id] == Availability.Tested
                 CatalogFilter.Favorites -> it.mod.id in favorites
-                CatalogFilter.Skins -> it.category == "Skins" && (character.isEmpty() || it.character == character)
+                CatalogFilter.Skins -> it.category == "Skins"
                 CatalogFilter.Gameplay -> it.category == "Gameplay"
                 CatalogFilter.Other -> it.category != "Skins" && it.category != "Gameplay"
             }
@@ -77,11 +79,14 @@ data class CatalogQuery(val text: String = "", val filter: CatalogFilter = Catal
 }
 
 data class LibraryQuery(val text: String = "", val filter: LibraryFilter = LibraryFilter.All,
-                        val sort: LibrarySort = LibrarySort.Title) {
+                        val sort: LibrarySort = LibrarySort.Newest, val character: String = "",
+                        val category: String = "") {
     fun select(items: List<Installed>, favorites: Set<Int>, updates: Set<Int>): List<Installed> {
         val search = Search(text)
         val filtered = items.filter {
-            search.matches(it.mod, "${it.character} ${it.name} ${it.file.name}") && when (filter) {
+            (character.isEmpty() || it.character == character) &&
+            (category.isEmpty() || it.category == category) &&
+            search.matches(it.mod, "${it.character} ${it.category} ${it.name} ${it.file.name}") && when (filter) {
                 LibraryFilter.All -> true
                 LibraryFilter.Enabled -> it.enabled
                 LibraryFilter.Disabled -> !it.enabled
@@ -90,6 +95,7 @@ data class LibraryQuery(val text: String = "", val filter: LibraryFilter = Libra
             }
         }.sortedBy { it.mod.title.lowercase() }
         return when (sort) {
+            LibrarySort.Newest -> filtered.sortedByDescending { it.installedAt }
             LibrarySort.Title -> filtered
             LibrarySort.Character -> filtered.sortedBy { it.character.ifBlank { "\uffff" } }
             LibrarySort.Active -> filtered.sortedByDescending { it.enabled }

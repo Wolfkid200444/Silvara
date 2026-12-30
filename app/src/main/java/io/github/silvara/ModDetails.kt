@@ -3,6 +3,8 @@ package io.github.silvara
 import android.text.Html
 import android.text.format.Formatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -47,20 +49,29 @@ fun SearchRow(mod: Mod, info: String, click: () -> Unit) {
 fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
     val context = LocalContext.current
     val item = m.mods.find { it.mod.id == mod.id }
-    val profile = m.detail
+    var choice by remember(m.detail) { mutableStateOf<Download?>(null) }
+    val profile = m.detail?.let { detail ->
+        val file = choice ?: detail.download
+        detail.copy(download = file, experimental = detail.experimental && file?.confirmedOnAndroid(mod.id) != true)
+    }
     val dismiss = { m.selected = null }
     var confirm by remember(mod.id) { mutableStateOf(false) }
     if (confirm && profile != null) AlertDialog(
         onDismissRequest = { confirm = false }, title = { Text("Try ${mod.title}?") },
-        text = { Text("Android compatibility is unknown. Close Silver Palace before enabling this mod. If the game crashes, return to Silvara and switch this skin off before relaunching. Mods can affect your account or violate game rules.") },
-        confirmButton = { TextButton(onClick = { confirm = false; m.install(profile) }) { Text("Try skin") } },
+        text = { Text("Android compatibility is unknown. Close Silver Palace before enabling this mod. If the game crashes, return to Silvara and switch this mod off before relaunching. Mods can affect your account or violate game rules.") },
+        confirmButton = { TextButton(onClick = { confirm = false; m.install(profile) }) { Text("Try mod") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
     )
     if (confirm) return
+    val file = profile?.download
+    val current = item != null && file != null && item.file.id == file.id
+    val older = item != null && file != null && !current && !file.newerThan(item.file)
+    val saveOnly = item == null && (m.gameRunning || !m.options.autoEnable ||
+        profile != null && profile.character.isNotBlank() && m.mods.any { it.character == profile.character && it.enabled })
     ModalBottomSheet(onDismissRequest = dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val images = profile?.previews.orEmpty().ifEmpty { listOfNotNull(mod.image.takeIf { it.isNotBlank() }) }
             val pager = rememberPagerState { images.size }
@@ -80,19 +91,50 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Heading(mod.title)
-                    Hint("By ${mod.author}  ·  GameBanana")
+                    Hint(if (mod.local) "Local import" else "By ${mod.author}  ·  GameBanana #${mod.id}")
                 }
                 if (profile != null || item != null || m.listings.any { it.mod.id == mod.id }) FavoriteButton(m, mod)
             }
             if (item != null) InstalledFiles(item)
-            if (profile == null) {
+            if (mod.local) {
+                Hint("Imported files have no online compatibility report. Enable only files you trust.")
+            } else if (profile == null) {
                 if (m.detailError.isBlank()) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else {
                     Hint(m.detailError)
                     OutlinedButton(onClick = { m.open(mod) }) { Text("Try again") }
                 }
             } else {
-                val file = profile.download
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((label, number) in listOf("Likes" to profile.likes, "Downloads" to profile.downloads,
+                        "Views" to profile.views)) {
+                        Surface(Modifier.weight(1f), shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(number.toString(), fontWeight = FontWeight.SemiBold)
+                                Caption(label)
+                            }
+                        }
+                    }
+                }
+                if (profile.variants.size > 1) {
+                    Text("Select file to install", style = MaterialTheme.typography.titleMedium)
+                    for (variant in profile.variants) {
+                        Surface(shape = RoundedCornerShape(16.dp),
+                            color = if (file == variant) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainer) {
+                            Row(Modifier.fillMaxWidth().selectable(file == variant, role = Role.RadioButton,
+                                onClick = { choice = variant }).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(variant.name, style = MaterialTheme.typography.titleSmall)
+                                    Text("${variant.label} · ${Formatter.formatFileSize(context, variant.size)}",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                RadioButton(selected = file == variant, onClick = null)
+                            }
+                        }
+                    }
+                }
                 val summary = remember(profile) {
                     Html.fromHtml(profile.summary, Html.FROM_HTML_MODE_COMPACT).toString().trim()
                 }
@@ -108,64 +150,58 @@ fun DetailSheet(m: Manager, mod: Mod, connect: () -> Unit) {
                         }
                     }
                 }
-                if (file == null) {
+                if (file == null && profile.variants.isEmpty()) {
                     Panel {
                         Status(Icons.Outlined.Info, "No eligible download", profile.reason, false)
                     }
-                } else {
-                    val current = item != null && !file.newerThan(item.file)
+                } else if (file != null) {
                     Panel {
                         Status(if (profile.experimental) Icons.Outlined.Science else Icons.Outlined.Android,
-                            if (profile.experimental) "Experimental · ${profile.character}" else "Android · ${file.label}",
+                            if (profile.experimental) "Experimental · ${profile.character.ifBlank { profile.category }}" else "Android · ${file.label}",
                             Formatter.formatFileSize(context, file.size), !profile.experimental)
                         if (file.confirmedOnAndroid(mod.id)) {
-                            Hint(if (mod.id == ASHLEY_ID) "Confirmed on Galaxy Z Fold6. Ashley wears the Assistant outfit in combat."
-                                else "Confirmed in game on Galaxy Z Fold6.")
+                            Hint("Confirmed to work on mobile.")
                         }
                         Hint(file.name)
                     }
-                    val saveOnly = item == null && (m.gameRunning || !m.options.autoEnable ||
-                        profile.character.isNotBlank() && m.mods.any { it.character == profile.character && it.enabled })
-                    if (!current) Hint(when {
+                    if (older) Hint("This file predates your installed version. Remove the installed mod before changing to this file.")
+                    else if (!current) Hint(when {
                         saveOnly -> "This download will stay off in your library until you enable it. Only download mods you trust."
                         else -> "Close the game first. Third-party mods can break after a game update. Only install mods you trust."
                     })
                     if (m.busy != null) Hint("Another operation is in progress. Wait for it to finish.")
-                    Button(onClick = {
-                        when {
-                            current -> { dismiss(); m.showInLibrary(mod.id) }
-                            !m.ready -> { dismiss(); connect() }
-                            profile.experimental -> confirm = true
-                            else -> m.install(profile)
-                        }
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = m.busy == null) {
-                        Icon(if (current) Icons.Outlined.Widgets else Icons.Outlined.Download, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(when {
-                            current -> "View in library"
-                            !m.ready -> "Connect to install"
-                            item != null -> "Update to ${file.label}"
-                            saveOnly -> "Download to library"
-                            profile.experimental -> "Try experimental skin"
-                            else -> "Install mod"
-                        })
+                    if (!current) Caption("Profile  ·  ${m.loadouts.active}", Icons.Outlined.Layers)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (!mod.local) FilledTonalButton(onClick = { context.browse(mod.url) }) {
+                Text("Web")
+                Spacer(Modifier.width(5.dp))
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Open GameBanana", Modifier.size(16.dp))
+            }
+            if (file != null) {
+                Button(onClick = {
+                    when {
+                        current || older -> { dismiss(); m.showInLibrary(mod.id) }
+                        !m.ready -> { dismiss(); connect() }
+                        profile.experimental -> confirm = true
+                        else -> m.install(profile)
                     }
+                }, modifier = Modifier.weight(1f).heightIn(min = 52.dp), enabled = m.busy == null) {
+                    Text(when {
+                        current || older -> "View in Mods"
+                        !m.ready -> "Connect to install"
+                        item != null -> "Update to ${file.label}"
+                        saveOnly -> "Download to Mods"
+                        profile.experimental -> if (profile.character.isNotBlank()) "Try experimental skin" else "Try experimental mod"
+                        else -> "Download & enable"
+                    })
                 }
-            }
-            if (item != null && profile?.download == null && m.page != Page.Library) {
-                FilledTonalButton(onClick = { dismiss(); m.showInLibrary(mod.id) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("View in library")
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { context.browse(mod.url) }) {
-                    Text("GameBanana")
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(16.dp))
-                }
-                TextButton(onClick = dismiss) { Text("Close") }
-            }
+            } else if (item != null && m.page != Page.Mods) {
+                Button(onClick = { dismiss(); m.showInLibrary(mod.id) }, modifier = Modifier.weight(1f)) { Text("View in Mods") }
+            } else TextButton(onClick = dismiss) { Text("Close") }
         }
     }
 }
