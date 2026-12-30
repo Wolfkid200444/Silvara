@@ -57,7 +57,7 @@ New downloads stay switched off if the game is running, if automatic activation 
 - **Skins** lists GameBanana character categories. Unverified mods require a separate confirmation. Verified mobile mods are listed in [verified-mods.json](app/src/main/resources/verified-mods.json).
 - **App & mod updates** checks the latest stable GitHub release and each installed mod on startup or on demand. Mod updates preserve the enabled state. A newer file must have a new GameBanana file ID and later upload order. Replacing a mod with a different set of filenames requires removing the old one first.
 
-Silvara accepts standalone `.pak`, `.utoc` or `.ucas` files, or `.zip` and `.7z` archives containing one or more Unreal `.pak`/`.utoc`/`.ucas` files, up to 512 MiB unpacked. Bundled documentation (`.md`/`.txt`) and preview images are kept private inside Silvara so you can view them in the mod sheet without copying them into Silver Palace's `Saved/Paks` folder. Unknown executables and desktop-only loaders are unsupported. A preview or a clean scan does not establish compatibility or safety. Mods can break after patches or conflict with game rules. Use only files you trust.
+Silvara accepts standalone `.pak`, `.utoc` or `.ucas` files, or `.zip` and `.7z` archives containing one or more Unreal `.pak`/`.utoc`/`.ucas` files, up to 4 GiB unpacked. Bundled documentation (`.md`/`.txt`) and preview images are kept private inside Silvara so you can view them in the mod sheet without copying them into Silver Palace's `Saved/Paks` folder. Unknown executables and desktop-only loaders are unsupported. A preview or a clean scan does not establish compatibility or safety. Mods can break after patches or conflict with game rules. Use only files you trust.
 
 ### Recovery
 

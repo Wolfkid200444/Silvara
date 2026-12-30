@@ -8,7 +8,7 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
-const val MAX_BYTES = 512L * 1024 * 1024
+const val MAX_BYTES = 4L * 1024 * 1024 * 1024
 const val GAME = "com.elementagames.silverpalace.google"
 const val PAK_PATH = "Android/data/$GAME/files/UnrealGame/SilverPalace/SilverPalace/Saved/Paks"
 
@@ -129,7 +129,7 @@ private fun validateArchiveModItems(items: List<ArchiveItem>): String {
         "This archive has unsupported files. Only Unreal PAK, UTOC and UCAS mod files are allowed."
     }
     require(items.all { it.size in 1..MAX_BYTES } && items.sumOf { it.size } <= MAX_BYTES) {
-        "Unpacked files exceed 512 MB or are empty."
+        "Unpacked files exceed 4 GB or are empty."
     }
     val primaryExt = modExtensions.first { it in exts }
     return leaves.first { it.substringAfterLast('.', "").lowercase() == primaryExt }

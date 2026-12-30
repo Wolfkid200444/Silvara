@@ -116,7 +116,7 @@ fun parseProfile(id: Int, json: JSONObject, skinIds: Set<Int> = emptySet()): Pro
     val reason = when {
         candidates.isEmpty() -> "No standalone mod ZIP, 7Z, PAK, UTOC or UCAS found. Desktop loaders are unsupported."
         variants.size > 1 -> "Select a file to install."
-        file == null -> "This file needs a clean scan, a checksum and a size under 512 MB."
+        file == null -> "This file needs a clean scan, a checksum and a size under 4 GB."
         else -> ""
     }
     val html = json.text("_sText")
