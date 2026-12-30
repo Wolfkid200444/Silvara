@@ -1,0 +1,22 @@
+app/src/main/aidl/io/github/silvara/IPaks.aidl
+  h_0d2b7dea709e7c 13
+app/src/main/java/io/github/silvara/Library.kt
+  h_0d2b7dea709e7c 69,94,229-235
+app/src/main/java/io/github/silvara/Manager.kt
+  h_0d2b7dea709e7c 439-450
+app/src/main/java/io/github/silvara/PakService.kt
+  h_0d2b7dea709e7c 141-155
+app/src/main/java/io/github/silvara/SettingsPage.kt
+  h_0d2b7dea709e7c 126-138,141-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "412d668899d6e3d8b21b32b18514f32108aa4b7b",
+  "prompts": {},
+  "humans": {
+    "h_0d2b7dea709e7c": {
+      "author": "Wolfkid200444 <32025746+Wolfkid200444@users.noreply.github.com>"
+    }
+  }
+}
