@@ -1,0 +1,81 @@
+app/src/main/java/io/github/silvara/ModDetails.kt
+  s_ec49e554fbcbc9::t_33a488feb172a3 1-5,8-11,13-21,23-26,28-64,66,68-69,73-84,86,88-154,161-167,208-211
+  s_9d08df7d3e2507::t_f246f011da5c9e 6,65,67,70-72,85,87,155-160,168-207
+  s_9d08df7d3e2507::t_43329554e470f2 7,12,22,27
+app/src/main/java/io/github/silvara/Catalog.kt
+  s_9d08df7d3e2507::t_cca58674f3f6bb 55
+  s_ec49e554fbcbc9::t_f694269ae64951 57-63
+app/src/main/java/io/github/silvara/BrowseControls.kt
+  s_9d08df7d3e2507::t_f246f011da5c9e 27,33,38,137-138
+  s_9d08df7d3e2507::t_0c1f10c3856461 11-12,62,72
+  s_ec49e554fbcbc9::t_33a488feb172a3 1-3,5,7-10,13-20,22-26,28-32,34,37,39-61,63-71,73-77,79-81,83-99,112-136,139-158
+  s_9d08df7d3e2507::t_54dc37b18f479b 78,82
+  s_9d08df7d3e2507::t_cca58674f3f6bb 4,21,35-36,100-111
+  s_9d08df7d3e2507::t_43329554e470f2 6
+app/src/test/java/io/github/silvara/BrowseTest.kt
+  s_9d08df7d3e2507::t_5f31c604306acc 1-127
+app/src/main/java/io/github/silvara/CatalogPage.kt
+  s_9d08df7d3e2507::t_bb7b285d0306c2 1-8,10-87,89-193,195-196
+  s_9d08df7d3e2507::t_0c1f10c3856461 9,88,194
+app/src/test/java/io/github/silvara/CatalogTest.kt
+  s_9d08df7d3e2507::t_44092b3c654b8f 36-38,53,79-92
+  s_ec49e554fbcbc9::t_f694269ae64951 78
+app/src/main/java/io/github/silvara/LibraryPage.kt
+  s_9d08df7d3e2507::t_a1266e93be20f6 81,83,90,114-146,152-171,175-176,178-181,183-185,189-193,195-197,199,201-203,205-213,220-231,234-279,288-289,307-337
+  s_9d08df7d3e2507::t_5f5db08510322e 107,147-149,198,204,214-219
+  s_9d08df7d3e2507::t_43329554e470f2 13,17-18,21,27
+  s_9d08df7d3e2507::t_cca58674f3f6bb 35
+  s_9d08df7d3e2507::t_3324696e2a6db6 98,106,113,151,177,194,200,232-233,280-286
+  s_9d08df7d3e2507::t_a8fdab4cb5068a 3,6-7,40
+  s_9d08df7d3e2507::t_46e0a01851380a 82,84-89,91-97,99-105
+app/src/test/java/io/github/silvara/AppOptionsTest.kt
+  s_9d08df7d3e2507::t_0c1f10c3856461 29
+app/src/main/java/io/github/silvara/Browse.kt
+  s_9d08df7d3e2507::t_52285763accf01 30-39,42-53,58-59,61,63,82,84
+  s_9d08df7d3e2507::t_51d64065f3950e 101-115,122-123,127-132
+  s_ec49e554fbcbc9::t_f694269ae64951 1-29,40-41,54-57,60,62,64-81,83,85-100,116-121,124-126,133-134
+app/src/main/java/io/github/silvara/Manager.kt
+  s_ec49e554fbcbc9::t_f694269ae64951 21,43,65-71,73-76,79-81,245-246,250,254,256-257,259-260,265,274,281,292,310-314,322,324-326,350
+  s_ec49e554fbcbc9::t_33a488feb172a3 252,297-301,307-309,323,407
+  s_9d08df7d3e2507::t_c0bef000004d31 72,77-78,241,251,255,258,261-264,266-272,276-280,282,285-289,291,302-306
+  s_9d08df7d3e2507::t_5f5db08510322e 11,133,247
+  s_9d08df7d3e2507::t_0aac9d39f80b7a 253,275
+version.properties
+  s_ec49e554fbcbc9::t_f694269ae64951 1
+app/src/main/java/io/github/silvara/Network.kt
+  s_ec49e554fbcbc9::t_f694269ae64951 67,70-72,74-75
+  s_9d08df7d3e2507::t_43329554e470f2 5-8,14
+app/src/main/java/io/github/silvara/SettingsPage.kt
+  s_ec49e554fbcbc9::t_f694269ae64951 26-28,36-37,49-51
+app/src/main/java/io/github/silvara/MainActivity.kt
+  s_ec49e554fbcbc9::t_33a488feb172a3 24,118,228-234,236-244
+  s_9d08df7d3e2507::t_5f5db08510322e 38,73,77,107,116,205,213,281
+  s_9d08df7d3e2507::t_3324696e2a6db6 31-32,120-124,170-171,173-181,183-184,235
+  s_9d08df7d3e2507::t_54dc37b18f479b 261
+README.md
+  s_9d08df7d3e2507::t_e9b24b811bbb50 20,28,30-46,74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2cf536b718dbc92e63ba25bf7897d1c13f643007",
+  "prompts": {},
+  "sessions": {
+    "s_9d08df7d3e2507": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b3fa-455a-71d0-8447-866d4d3f2bb2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Wolfkid200444 <32025746+Wolfkid200444@users.noreply.github.com>"
+    },
+    "s_ec49e554fbcbc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b2ff-d60f-7743-8145-919367a14629",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Wolfkid200444 <32025746+Wolfkid200444@users.noreply.github.com>"
+    }
+  }
+}

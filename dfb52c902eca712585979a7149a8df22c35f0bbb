@@ -1,0 +1,19 @@
+.github/workflows/android.yml
+  s_9d08df7d3e2507::t_b55d649c2a9cad 83-87,94-95,106-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dfb52c902eca712585979a7149a8df22c35f0bbb",
+  "prompts": {},
+  "sessions": {
+    "s_9d08df7d3e2507": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b3fa-455a-71d0-8447-866d4d3f2bb2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Wolfkid200444 <32025746+Wolfkid200444@users.noreply.github.com>"
+    }
+  }
+}

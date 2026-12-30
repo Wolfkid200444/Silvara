@@ -1,0 +1,33 @@
+MODLOG.md
+  s_ec49e554fbcbc9::t_e076c5ae8675a0 21
+README.md
+  s_ec49e554fbcbc9::t_41308cb03c962a 23
+app/src/main/java/io/github/silvara/Catalog.kt
+  s_ec49e554fbcbc9::t_e3fa3beaba2ea1 23-29,70-71,85,98
+app/src/main/java/io/github/silvara/Discover.kt
+  s_ec49e554fbcbc9::t_dc1cbf372c9173 63,78-84,192-195
+app/src/main/java/io/github/silvara/LibraryPage.kt
+  s_ec49e554fbcbc9::t_d20fc13523bb9a 113-119
+app/src/main/java/io/github/silvara/Manager.kt
+  s_ec49e554fbcbc9::t_f2144b0d59fcdd 50,195-196
+app/src/test/java/io/github/silvara/CatalogTest.kt
+  s_ec49e554fbcbc9::t_7d9c0cab4a7cbc 35-53
+version.properties
+  s_ec49e554fbcbc9::t_3ec9f70528b668 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "78c9a63b10ec8e918b69fed81ad59e35e7a84e9f",
+  "prompts": {},
+  "sessions": {
+    "s_ec49e554fbcbc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b2ff-d60f-7743-8145-919367a14629",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Wolfkid200444 <32025746+Wolfkid200444@users.noreply.github.com>"
+    }
+  }
+}
