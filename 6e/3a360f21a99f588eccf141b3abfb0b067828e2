@@ -1,0 +1,18 @@
+app/src/main/java/io/github/silvara/BrowseControls.kt
+  h_0d2b7dea709e7c 3-4,7,11-12,93,126-135,160-200
+app/src/main/java/io/github/silvara/CatalogPage.kt
+  h_0d2b7dea709e7c 58,63-71
+app/src/main/java/io/github/silvara/Manager.kt
+  h_0d2b7dea709e7c 74-75,277-280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6e3a360f21a99f588eccf141b3abfb0b067828e2",
+  "prompts": {},
+  "humans": {
+    "h_0d2b7dea709e7c": {
+      "author": "Wolfkid200444 <32025746+Wolfkid200444@users.noreply.github.com>"
+    }
+  }
+}
