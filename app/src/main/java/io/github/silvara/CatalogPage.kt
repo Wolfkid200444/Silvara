@@ -34,9 +34,6 @@ fun CatalogPage(m: Manager) {
         query.select(m.listings, m.favorites, m.availability)
     }
     val installed = remember(m.mods) { m.mods.associateBy { it.mod.id } }
-    val characters = remember(m.listings) {
-        m.listings.filter { it.character.isNotBlank() }.distinctBy { it.character }.sortedBy { it.character }
-    }
     val id = submissionId(query.text)
     val direct = id != null && m.listings.none { it.mod.id == id }
     val tested = query.filter == CatalogFilter.Tested
@@ -58,35 +55,19 @@ fun CatalogPage(m: Manager) {
                         Icon(Icons.Outlined.Refresh, "Refresh GameBanana")
                     }
                 }
-                if (characters.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf(null) + characters, key = { it?.character.orEmpty() }) { listing ->
-                            val name = listing?.character.orEmpty()
-                            val selected = name == query.character
-                            val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            Column(Modifier.width(64.dp).clip(RoundedCornerShape(14.dp)).clickable {
-                                focus.clearFocus()
-                                val filter = if (name.isNotEmpty() && query.filter in listOf(CatalogFilter.Gameplay,
-                                    CatalogFilter.Other)) CatalogFilter.All else query.filter
-                                m.catalogQuery = query.copy(character = name, filter = filter)
-                            }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                val shape = RoundedCornerShape(16.dp)
-                                Box(Modifier.size(50.dp).border(2.dp, color, shape).padding(4.dp)
-                                    .clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                    if (listing != null) Cover(listing.mod, Modifier.fillMaxSize())
-                                    else Icon(Icons.Outlined.Apps, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Text(name.ifBlank { "All" }, style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    color = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
+                Spacer(Modifier.height(6.dp))
                 FilterStrip(CatalogFilter.entries, query.filter, { it.label }) {
                     val clear = it in listOf(CatalogFilter.Other, CatalogFilter.Gameplay, CatalogFilter.All)
                     m.catalogQuery = query.copy(filter = it, character = if (clear) "" else query.character)
+                }
+                if (query.character.isNotBlank()) {
+                    InputChip(
+                        selected = true,
+                        onClick = { m.catalogQuery = query.copy(character = "") },
+                        label = { Text(query.character) },
+                        trailingIcon = { Icon(Icons.Outlined.Close, "Clear character", Modifier.size(16.dp)) },
+                        shape = CircleShape
+                    )
                 }
                 Caption("GameBanana  ·  ${results.size} mods  ·  ${query.sort.label}")
                 if (tested) {

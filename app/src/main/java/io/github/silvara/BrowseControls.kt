@@ -1,10 +1,15 @@
 package io.github.silvara
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -85,7 +90,7 @@ fun SearchBarRow(m: Manager, library: Boolean, action: @Composable () -> Unit) {
                         BadgedBox(badge = { if (active) Badge() }) {
                             Icon(Icons.Outlined.Tune, "Filter and sort", Modifier.size(19.dp))
                         }
-                        if (library && value.isEmpty() && LocalDensity.current.fontScale <= 1.2f) {
+                        if (value.isEmpty() && LocalDensity.current.fontScale <= 1.2f) {
                             Spacer(Modifier.width(6.dp))
                             Text("Filter")
                         }
@@ -118,7 +123,16 @@ private fun FilterSheet(m: Manager, library: Boolean, dismiss: () -> Unit) {
     var local by remember { mutableStateOf(m.libraryQuery) }
     var remote by remember { mutableStateOf(m.catalogQuery) }
     val grid = if (library) m.options.libraryGrid else m.options.catalogGrid
-    val characters = if (library) m.mods.map { it.character } else m.listings.map { it.character }
+    val characterNames = remember(library, m.mods, m.listings, m.allCharacters) {
+        val base = if (library) m.mods.map { it.character } else (m.allCharacters + m.listings.map { it.character })
+        (listOf("") + base.filter { it.isNotBlank() }).distinct().sorted()
+    }
+    val characterArt = remember(m.listings, m.mods) {
+        buildMap<String, Mod> {
+            m.listings.forEach { if (it.character.isNotBlank()) putIfAbsent(it.character, it.mod) }
+            m.mods.forEach { if (it.character.isNotBlank()) putIfAbsent(it.character, it.mod) }
+        }
+    }
     val count = if (library) local.select(m.mods, m.favorites, m.updates.keys).size
         else remote.select(m.listings, m.favorites, m.availability).size
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(true),
@@ -143,9 +157,47 @@ private fun FilterSheet(m: Manager, library: Boolean, dismiss: () -> Unit) {
                         remote = remote.copy(filter = it)
                     }
                 }
-                Choices("Character", (listOf("") + characters).distinct().sorted(),
-                    if (library) local.character else remote.character, { it.ifBlank { "All" } }) {
-                    if (library) local = local.copy(character = it) else remote = remote.copy(character = it)
+                if (characterNames.size >= 2) {
+                    val selectedChar = if (library) local.character else remote.character
+                    Text("Character", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(characterNames, key = { it }) { name ->
+                            val selected = name == selectedChar
+                            val borderColor = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant
+                            val art = characterArt[name]
+                            Column(
+                                Modifier.width(64.dp).clip(RoundedCornerShape(14.dp)).clickable {
+                                    if (library) local = local.copy(character = name)
+                                    else {
+                                        val filter = if (name.isNotEmpty() && remote.filter in listOf(CatalogFilter.Gameplay,
+                                            CatalogFilter.Other)) CatalogFilter.All else remote.filter
+                                        remote = remote.copy(character = name, filter = filter)
+                                    }
+                                }.padding(vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val shape = RoundedCornerShape(16.dp)
+                                Box(Modifier.size(50.dp).border(2.dp, borderColor, shape).padding(3.dp)
+                                    .clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                    when {
+                                        name.isEmpty() -> Icon(Icons.Outlined.Apps, null,
+                                            tint = if (selected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        art != null -> Cover(art, Modifier.fillMaxSize())
+                                        else -> Icon(Icons.Outlined.PersonOutline, null,
+                                            tint = if (selected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Text(name.ifBlank { "All" }, style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
                 if (library) Choices("Status", LibraryFilter.entries, local.filter,
                     { it.label }) { local = local.copy(filter = it) }

@@ -71,6 +71,8 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
     var featured by mutableStateOf<Profile?>(null)
     var listings by mutableStateOf(emptyList<Listing>())
         private set
+    var allCharacters by mutableStateOf(emptyList<String>())
+        private set
     var catalogQuery by mutableStateOf(CatalogQuery())
     var libraryQuery by mutableStateOf(LibraryQuery())
     var favorites by mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty()
@@ -272,6 +274,10 @@ class Manager(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             if (listings.isEmpty()) listings = withContext(Dispatchers.IO) { catalogCache.read() }
             val hadCache = listings.isNotEmpty()
+            launch {
+                val names = withContext(Dispatchers.IO) { Network.characters().values.sorted() }
+                if (names.isNotEmpty()) allCharacters = names
+            }
             // A listing doesn't identify the current archive. Recheck known reports against the
             // live file metadata, and leave other entries unverified until their details are opened.
             availability = emptyMap()
